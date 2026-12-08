@@ -190,9 +190,6 @@ body {
   text-shadow: 0 0 18px rgba(126,231,224,.5);
 }
 #go-time { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; }
-#go-stars { font-size: 26px; letter-spacing: 2px; min-height: 40px; }
-.star-num { font-size: 15px; color: #6f9aa0; margin-left: 8px; font-weight: 700; }
-#go-record { color: var(--gold); font-weight: 900; min-height: 20px; }
 #go-rank { color: var(--cyan); font-weight: 700; min-height: 20px; }
 #go-btns { display: flex; gap: 12px; }
 #btn-again {
@@ -335,3 +332,5 @@ body {
 #rank-list li { align-items: center; padding: 4px 0; }
 
 .set-row a { color: #6de2ff; }
+
+#rank-today-summary { margin: 0; color: var(--cyan); font-size: 13px; }

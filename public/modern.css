@@ -184,3 +184,11 @@ html, body {
   font: inherit;
 }
 #u50t-score-status { margin: 0; font-size: 14px; }
+
+.u50t-record { color: #ffd679; }
+#u50t-rank-today {
+  margin: 0;
+  color: #b9f4e3;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}

@@ -427,81 +427,12 @@
     g.fillStyle = st.body;
     face(g);
   }
-  // 游戏界面的 "Next" / "Time Score" 小标签: 白字 + 青色光晕, 在贴图内水平居中
   function paintSmallLabel(g, env, tw, th, text, target) {
     const t = sysText("15px " + SANS, text, target, target);
     const face = pen(t, (tw - t.w) / 2, 18, false);
     env.glow(5, "#6DE2FF", 0.5, face);
     g.fillStyle = "#F4FAFA";
     face(g);
-  }
-
-  function starPath(g, cx, cy, rOut, rIn) {
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? rIn : rOut;
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      if (i) g.lineTo(x, y); else g.moveTo(x, y);
-    }
-    g.closePath();
-  }
-  function paintStar(g, env, gold) {
-    const draw = (tg, grow) => { starPath(tg, 13, 13.6, 12.2 + grow, 6.3 + grow); };
-    env.glow(2.5, "#FFFFBE", 0.95, (tg) => { draw(tg, 0.8); tg.fill(); });
-    draw(g, 0);
-    const grd = g.createLinearGradient(0, 2, 0, 20);
-    if (gold) {
-      grd.addColorStop(0, "#FFF37F"); grd.addColorStop(0.25, "#ECD467"); grd.addColorStop(0.6, "#D4BE6A"); grd.addColorStop(0.85, "#B8A774"); grd.addColorStop(1, "#A99A7C");
-    } else {
-      grd.addColorStop(0, "#EFF8FD"); grd.addColorStop(0.25, "#DFEDF7"); grd.addColorStop(0.6, "#C5D1DB"); grd.addColorStop(0.85, "#B1BDC4"); grd.addColorStop(1, "#A9B8BB");
-    }
-    g.fillStyle = grd; g.fill();
-  }
-  const paintStarGold = (g, env) => paintStar(g, env, true);
-  const paintStarSilver = (g, env) => paintStar(g, env, false);
-  // 星数: >65s 0 颗, >60s 1 颗 … >20s 9 颗, ≤20s 10 颗(阈值是"大于", 所以用 ceil)
-  function starCount(t) {
-    if (t > 65) return 0;
-    if (t > 20) return 10 - Math.ceil((t - 20) / 5);
-    return 10;
-  }
-  // StarNode: ≤5 颗银星, >5 颗金星; right 右对齐(菜单) / center 居中(星框) / compact 排行榜(0.45 缩放, 间距 9)
-  function makeStars(parent, fx, fy, mode, scx, scy) {
-    const node = new Node(0, 0, null);
-    parent.add(node);
-    const sprites = [];
-    for (let i = 0; i < 10; i++) {
-      const s = sprite(fx, fy, 26, 26, i >= 5 ? "star-gold" : "star-silver", i >= 5 ? paintStarGold : paintStarSilver, 6);
-      if (mode === "compact") s.setScale(0.45);
-      s.visible = false;
-      node.add(s);
-      sprites.push(s);
-    }
-    const star = { node, sprites, count: 0 };
-    star.setTime = (t, animate) => {
-      for (const s of sprites) s.visible = false;
-      star.count = starCount(t);
-      if (star.count <= 0) return;
-      let list = sprites.slice(0, 5), n = star.count;
-      if (n > 5) { list = sprites.slice(5); n -= 5; }
-      for (let i = 0; i < n; i++) {
-        const s = list[i];
-        let x = fx;
-        if (mode === "right") x = fx - i * 22;
-        else if (mode === "center") x = fx + (5 - n) * 11 + i * 22;
-        else x = fx + i * 9;
-        s.setPosition(x, fy);
-        if (animate) {
-          s.setScaleCenter(scx - x, scy - fy);
-          s.setScale(0);
-          s.clearShapeModifiers();
-          s.addShapeModifier(new SequenceMod([new ScaleMod(0.2, 0, 1.2), new ScaleMod(0.05, 1.2, 1)]));
-        }
-        s.visible = true;
-      }
-    };
-    star.setTime(100, false);
-    return star;
   }
 
   // ---- 数字 ----
@@ -590,26 +521,6 @@
     g.fillStyle = "#FFFFFF";
     face(g);
   }
-  // 星框面板 216×129: 半透明深灰圆角面板 + 青灰色标题带 + 两行白字
-  function paintStarPanel(g, env) {
-    rr(g, 0.5, 0.5, 215, 128, 4);
-    const pg = g.createLinearGradient(0, 0, 0, 129);
-    pg.addColorStop(0, "rgba(77,77,77,0.60)"); pg.addColorStop(1, "rgba(98,107,110,0.65)");
-    g.fillStyle = pg; g.fill();
-    g.save();
-    rr(g, 0.5, 0.5, 215, 128, 4); g.clip();
-    g.fillStyle = "rgba(113,145,156,0.84)"; g.fillRect(0, 12, 216, 14);
-    const lg = g.createLinearGradient(0, 25, 0, 35);
-    lg.addColorStop(0, "rgba(246,251,252,0.95)"); lg.addColorStop(1, "rgba(246,251,252,0)");
-    g.fillStyle = lg; g.fillRect(0, 25, 216, 10);
-    g.restore();
-    const t1 = sysText("bold 15px " + SANS, "CONGRATULATION!", 151, 151), t2 = sysText("14px " + SANS, "YOU WON A NEW STAR", 155, 155);
-    env.glow(3, "#DFF6FF", 0.5, (tg) => { pen(t1, 107 - t1.w / 2, 26.5, false)(tg); pen(t2, 107 - t2.w / 2, 66.5, false)(tg); });
-    g.fillStyle = "rgba(255,255,255,0.92)";
-    pen(t1, 107 - t1.w / 2, 26.5, false)(g);
-    pen(t2, 107 - t2.w / 2, 66.5, false)(g);
-  }
-
   const DIGIT26 = [], SEG = [];
   for (let d = 0; d < 10; d++) {
     DIGIT26.push((g, env) => paintDigit(g, env, d, 26, 31, "bold 34px " + ROUNDED, 30, "rgba(67,255,231,0.55)", 2.2, "rgba(255,255,255,0.92)"));
@@ -820,10 +731,7 @@
       while (tacc >= TITLE_DUR[tf]) { tacc -= TITLE_DUR[tf]; tf = (tf + 1) % 6; changed = true; }
       if (changed) { title.setTile(tf); app.dirty = true; }
     });
-    // 右上角星标: 本地最好成绩对应的星数
-    const star = makeStars(top, 290, 55, "right", 303, 68);
     finishScene(sc);
-    sc.enterFinish = () => star.setTime(app.best ?? 100, app.best !== null);
     // 构造函数里的入场动画: Delay 0.3/0.4/0.5/0.6/0.7 后各用 0.3s 从右侧滑入
     sc.intro = () => {
       const fly = (a, delay, fx, fy, tx, ty) => {
@@ -858,12 +766,6 @@
     const over = sprite(68, 194, 179, 111, "over", paintGameOver, 16);
     ready.forEach((s) => { s.visible = false; });
     goSpr.visible = false; over.visible = false;
-    // StarBox(52,185): 面板 + 居中的 StarNode(102,265)
-    const boxNode = new Node(0, 0, null);
-    boxNode.visible = false;
-    const boxPanel = sprite(52, 185, 216, 129, "starbox", paintStarPanel, 8);
-    boxNode.add(boxPanel);
-    const boxStar = makeStars(boxNode, 102, 265, "center", 160, 250);
     const board = L0.add(new Node(0, 0, null));
     const cells = [];
     for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(makeCell(board, 38 + 61 * c, 180 + 61 * r));
@@ -883,10 +785,10 @@
     const countdownClock = L2.add(new Node(0, 0, null));
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
-    L2.add(goSpr); L2.add(over); L2.add(boxNode);
+    L2.add(goSpr); L2.add(over);
     finishScene(sc);
 
-    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, phase: "idle" };
+    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, phase: "idle" };
     sc.stop = () => {
       G.playing = false;
       countdownClock.clearShapeModifiers();
@@ -899,10 +801,9 @@
       for (const s of ready) { s.visible = false; s.clearShapeModifiers(); s.alpha = 1; }
       goSpr.visible = false; goSpr.clearShapeModifiers(); goSpr.alpha = 1; goSpr.setPosition(111, 204);
       over.visible = false; over.clearShapeModifiers(); over.alpha = 1;
-      boxNode.visible = false; boxPanel.clearShapeModifiers(); boxPanel.setScale(1);
       dim.visible = true;
       G.time = 0; G.next = 1; G.used = new Array(50).fill(false); G.playing = false;
-      G.helpTime = 0; G.helpUsed = false; G.msgBox = false; G.starShown = false; G.phase = "idle";
+      G.helpTime = 0; G.helpUsed = false; G.phase = "idle";
       timer.setTimer(0);
       for (const c of cells) c.reset();
       app.dirty = true;
@@ -939,38 +840,31 @@
     };
     sc.enterFinish = sc.ready;
 
-    const gameOverMessageBox = () => {
-      G.msgBox = false;
-      openDialog({
-        title: "游戏结束", score: G.time.toFixed(2) + " s",
-        onClose: () => { if (app.scene === sc && !app.busy) go.menu(); }
-      });
-    };
-    const showStarBox = () => {
-      over.visible = false;
-      boxNode.visible = true; G.starShown = true;
-      boxPanel.setScale(0); boxPanel.clearShapeModifiers();
-      boxPanel.addShapeModifier(new SequenceMod([new ScaleMod(0.2, 0, 1.2), new ScaleMod(0.05, 1.2, 1)]));
-      boxStar.setTime(G.time, true);
-      app.dirty = true;
-    };
-    // GameOver(z): z = 是否通关; 通关且成绩更好时弹星框, 否则 3s 后弹成绩录入框
-    const gameOver = (z) => {
-      playSound(z ? "finish" : "miss");
-      G.playing = false; G.msgBox = true; G.phase = "over";
+    const gameOver = (won) => {
+      playSound(won ? "finish" : "miss");
+      G.playing = false;
+      G.phase = "over";
       dim.visible = true;
-      over.clearShapeModifiers(); over.alpha = 0; over.visible = true;
-      over.addShapeModifier(new AlphaMod(0.2, 0, 1));
-      if (z && G.time > 0.1) {
+      if (won) {
         G.time = centiseconds(G.time) / 100;
         timer.setTimer(G.time);
-        const newStar = starCount(G.time) > (app.best === null ? 0 : starCount(app.best));
-        app.best = Math.min(G.time, app.best ?? Infinity);
-        localStorage.setItem("1to50.best", String(app.best));
-        if (newStar) { over.addShapeModifier(new SequenceMod([new DelayMod(3)], showStarBox)); return; }
-        over.addShapeModifier(new SequenceMod([new DelayMod(3)], gameOverMessageBox));
+        const isRecord = app.best === null || centiseconds(G.time) < centiseconds(app.best);
+        if (isRecord) {
+          app.best = G.time;
+          localStorage.setItem("1to50.best", String(app.best));
+        }
+        openDialog({
+          title: isRecord ? "新纪录！" : "通关完成",
+          score: G.time.toFixed(2) + " s",
+          isRecord,
+          onClose: () => go.menu(),
+        });
         return;
       }
+      over.clearShapeModifiers();
+      over.alpha = 0;
+      over.visible = true;
+      over.addShapeModifier(new AlphaMod(0.2, 0, 1));
       over.addShapeModifier(new SequenceMod([new DelayMod(3)], () => go.menu()));
     };
 
@@ -994,7 +888,6 @@
     // onSceneTouchEvent(ACTION_DOWN)
     sc.onDown = (x, y) => {
       const boardY = y - board.y;
-      if (G.starShown) { if (G.msgBox) gameOverMessageBox(); return; }
       if (!G.playing) return;
       for (const cell of cells) {
         if (cell.block || x < cell.x0 || x > cell.x0 + 60 || boardY < cell.y0 || boardY > cell.y0 + 60) continue;
@@ -1157,6 +1050,7 @@
   const dialog = document.getElementById("u50t-dialog");
   const rankDialog = document.getElementById("u50t-rank");
   const rankStatus = document.getElementById("u50t-rank-status");
+  const rankToday = document.getElementById("u50t-rank-today");
   const rankList = document.getElementById("u50t-rank-list");
   const rankFilters = rankDialog.querySelectorAll("[data-period]");
   const dateFormat = new Intl.DateTimeFormat("zh-CN", {
@@ -1172,6 +1066,7 @@
     for (const button of rankFilters) {
       button.setAttribute("aria-pressed", String(button.dataset.period === period));
     }
+    rankToday.hidden = true;
     rankList.replaceChildren();
     rankList.scrollTop = 0;
     rankStatus.hidden = false;
@@ -1183,6 +1078,12 @@
       const data = await response.json();
       if (request.signal.aborted) return;
       if (!data.ok || !Array.isArray(data.entries)) throw new Error("Invalid leaderboard");
+      if (data.today) {
+        const seconds = Math.round(data.today.totalSeconds);
+        const duration = Math.floor(seconds / 3600) + " 小时 " + Math.floor(seconds / 60) % 60 + " 分 " + seconds % 60 + " 秒";
+        rankToday.textContent = `今日已上榜 ${data.today.rounds} 局 · 累计 ${duration}`;
+        rankToday.hidden = false;
+      }
       rankStatus.hidden = data.entries.length > 0;
       rankStatus.textContent = period === "today" ? "今天暂无成绩" : "暂无成绩";
       for (const entry of data.entries) {
@@ -1241,8 +1142,10 @@
   const scoreSubmit = document.getElementById("u50t-score-submit");
   const scoreStatus = document.getElementById("u50t-score-status");
   let result = null;
-  function openDialog({ title, score, onClose }) {
-    document.getElementById("u50t-dlg-title").textContent = title;
+  function openDialog({ title, score, isRecord, onClose }) {
+    const heading = document.getElementById("u50t-dlg-title");
+    heading.textContent = title;
+    heading.classList.toggle("u50t-record", isRecord);
     document.getElementById("u50t-dlg-score").textContent = score;
     result = { time: game.time, onClose };
     playerName.value = localStorage.getItem("1to50.name") || "";

@@ -5,6 +5,11 @@ const json = (data, init = {}) => Response.json(data, {
   headers: { 'Cache-Control': 'no-store', ...(init.headers || {}) },
 });
 
+const todayWindow = `
+  recorded_at >= datetime('now', '+8 hours', 'start of day', '-8 hours')
+  AND recorded_at < datetime('now', '+8 hours', 'start of day', '+1 day', '-8 hours')
+`;
+
 const cleanName = value => String(value || '匿名玩家').trim().slice(0, 16) || '匿名玩家';
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9-]{8,80}$/.test(value);
 
@@ -19,15 +24,23 @@ export default {
 
       // 世界排行榜:最快的 50 条(1to50 比的是用时,越短越好)
       if (url.pathname === '/api/leaderboard' && request.method === 'GET') {
-        const { results } = await env.DB.prepare(`
-          SELECT id AS recordId, player_name AS playerName, time_seconds AS timeSeconds,
-                 recorded_at AS recordedAt
-          FROM one_to_fifty_scores
-          ${url.searchParams.get("period") === "today" ? "WHERE recorded_at >= datetime('now', '+8 hours', 'start of day', '-8 hours') AND recorded_at < datetime('now', '+8 hours', 'start of day', '+1 day', '-8 hours')" : ""}
-          ORDER BY time_seconds ASC, recorded_at ASC
-          LIMIT 50
-        `).all();
-        return json({ ok: true, entries: results });
+        const todayOnly = url.searchParams.get("period") === "today";
+        const [{ results: entries }, { results: [today] }] = await env.DB.batch([
+          env.DB.prepare(`
+            SELECT id AS recordId, player_name AS playerName, time_seconds AS timeSeconds,
+                   recorded_at AS recordedAt
+            FROM one_to_fifty_scores
+            ${todayOnly ? "WHERE " + todayWindow : ""}
+            ORDER BY time_seconds ASC, recorded_at ASC
+            LIMIT 50
+          `),
+          env.DB.prepare(`
+            SELECT COUNT(*) AS rounds, COALESCE(SUM(time_seconds), 0) AS totalSeconds
+            FROM one_to_fifty_scores
+            WHERE ${todayWindow}
+          `),
+        ]);
+        return json({ ok: true, entries, today });
       }
 
       // 提交成绩,返回当前世界排名

@@ -7,7 +7,6 @@
  *  - 计时:向上,格式 秒.百分秒                    (TimeScore: Sec100..1 . MilliSec10..1)
  *  - 胜利:点到 50 → GameOver(true) → 播放结算音 → 3s 后弹框 (GameScene.GameOver → Play(6))
  *  - 设置:音效/震动开关,持久化                    (DataMgr.m_bSound/m_bVibration + LoadData/SaveData)
- *  - 星星:>65s=0,每快5s+1,≤20s=10                 (DataMgr.GetStarCount,逐字还原)
  *  - 主菜单:原版 MainScene,开始前可准备,点了才倒计时
  *  - 帮助亮光:2s 无正确点击触发,亮光层呼吸循环      (GameScene.Tick + AnswerNode.Light)
  *    (0.5s 淡入放大至1.05 → 0.5s 淡出,循环至点中该格)
@@ -19,20 +18,6 @@
 const SIZE = 5, TOTAL = 50, TARGET_QUEUE_LEN = 5;
 const HELP_DELAY = 2.0;          // 原版 Tick:距上次正确点击 ≥2.0s 触发 HelpOn()
 const TIME_LIMIT = 300.0;        // 原版 Tick:m_fTime > 300 → GameOver(false) 超时判负
-
-/* 星星数(逐字复刻 DataMgr.GetStarCount):>65→0,每快5秒+1,≤20→10 */
-function getStarCount(t) {
-  if (t > 65) return 0;
-  if (t > 60) return 1;
-  if (t > 55) return 2;
-  if (t > 50) return 3;
-  if (t > 45) return 4;
-  if (t > 40) return 5;
-  if (t > 35) return 6;
-  if (t > 30) return 7;
-  if (t > 25) return 8;
-  return t > 20 ? 9 : 10;
-}
 
 /* ---------- 设置(对应原版 DataMgr.m_bSound / m_bVibration + LoadData/SaveData) ---------- */
 const settings = {
@@ -100,6 +85,8 @@ async function showLeaderboard(period = "all") {
   if (period !== "today") period = "all";
   const requestId = ++leaderboardRequest;
   const modal = $("rank-modal"), list = $("rank-list");
+  const todaySummary = $("rank-today-summary");
+  todaySummary.hidden = true;
   modal.classList.add("show");
   for (const name of ["all", "today"]) {
     const button = $(`rank-${name}`);
@@ -112,6 +99,12 @@ async function showLeaderboard(period = "all") {
     if (requestId !== leaderboardRequest) return;
     list.replaceChildren();
     if (!d.ok) throw new Error("排行榜加载失败");
+    if (d.today) {
+      const seconds = Math.round(d.today.totalSeconds);
+      const duration = Math.floor(seconds / 3600) + " 小时 " + Math.floor(seconds / 60) % 60 + " 分 " + seconds % 60 + " 秒";
+      todaySummary.textContent = `今日已上榜 ${d.today.rounds} 局 · 累计 ${duration}`;
+      todaySummary.hidden = false;
+    }
     if (!d.entries.length) list.innerHTML = `<li>${period === "today" ? "今天还没有成绩" : "还没有人通关，来当第一个！"}</li>`;
     d.entries.forEach((entry, index) => {
       const item = document.createElement("li");
@@ -332,8 +325,6 @@ function gameOver(isWin = true) {
     // 原版 Tick:m_fTime > 300 → GameOver(false) → 3s 后 ChangeMainScene
     $("go-text").textContent = "TIME OVER";
     $("go-time").textContent = `${fmt(TIME_LIMIT)} s`;
-    $("go-stars").innerHTML = "";
-    $("go-record").textContent = "";
     $("go-rank").textContent = "";
     $("go-name-row").classList.remove("show");
     overlayEl.classList.add("show");
@@ -346,7 +337,7 @@ function gameOver(isWin = true) {
     return;
   }
 
-  const isRecord = best === null || timeFrozen < best;
+  const isRecord = best === null || Math.floor(timeFrozen * 100) < Math.floor(best * 100);
   if (isRecord) {
     best = timeFrozen;
     localStorage.setItem("1to50.best", String(best));
@@ -357,12 +348,8 @@ function gameOver(isWin = true) {
   $("go-rank").textContent = "";
   submitScore(timeFrozen);
   setTimeout(() => {
-    $("go-text").textContent = "FINISH!";
+    $("go-text").textContent = isRecord ? "新纪录！" : "通关完成";
     $("go-time").textContent = `${fmt(timeFrozen)} s`;
-    const stars = getStarCount(timeFrozen);          // 原版 0–10 星
-    $("go-stars").innerHTML =
-      "⭐".repeat(stars) + `<span class="star-num">${stars}/10</span>`;
-    $("go-record").textContent = isRecord ? "新纪录!" : "";
     overlayEl.classList.add("show");
     countdownEl.classList.remove("show");
     gameoverEl.classList.add("show");
