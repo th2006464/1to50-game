@@ -418,9 +418,11 @@
     const p = LABEL_POS[text];
     const pressed = st === LABEL.pressed;
     const t = sysText("bold " + p.size + "px " + SANS, text, tw - p.tx - 7);
-    const x0 = p.tx + (pressed ? p.dx : 0);
+    const contentLeft = p.icon - 7;
+    const inset = (tw - (p.tx + t.w - contentLeft)) / 2 - contentLeft;
+    const x0 = inset + p.tx + (pressed ? p.dx : 0);
     const face = pen(t, x0, p.base, false), ink = pen(t, x0, p.base, true);
-    labelIcon(g, env, p.icon, p.base - 8);
+    labelIcon(g, env, inset + p.icon, p.base - 8);
     if (st.wide) env.glow(st.wr, st.wide, st.wa, face);
     env.glow(st.r, st.glow, st.a, face);
     // 字外 1px 亮边 + 1px 蓝描边
@@ -721,9 +723,9 @@
   function buildMenu() {
     const sc = newScene("menu");
     const base = sc.layer(), top = sc.layer();
-    const start = labelButton(base, sc, "btn-start", 177, 246, 123, 36, "开始游戏", () => go.game());
-    const high = labelButton(base, sc, "btn-high", 70, 331, 188, 36, "排行榜", () => go.rank());
-    const settings = labelButton(base, sc, "btn-settings", 173, 282, 127, 36, "设置", () => settingsDialog.showModal());
+    const start = labelButton(base, sc, "btn-start", 80, 230, 160, 40, "开始游戏", () => go.game());
+    const high = labelButton(base, sc, "btn-high", 80, 334, 160, 40, "排行榜", () => go.rank());
+    const settings = labelButton(base, sc, "btn-settings", 80, 282, 160, 40, "设置", () => settingsDialog.showModal());
     // LED 标题: 6 帧循环动画
     const title = tiled(50, 110, 219, 81, "title", TITLE_DUR.map((_, f) => (g, env) => paintTitle(g, env, f)), 6);
     top.add(title);
@@ -741,9 +743,9 @@
         a.n.setPosition(fx, fy); a.n.clearShapeModifiers();
         a.n.addShapeModifier(new SequenceMod([new DelayMod(delay), new MoveMod(0.3, fx, tx, fy, ty)]));
       };
-      fly(start, 0.3, 366, 246, 177, 246);
-      fly(settings, 0.4, 326, 282, 173, 282);
-      fly(high, 0.6, 335, 331, 70, 331);
+      fly(start, 0.3, 366, 230, 80, 230);
+      fly(settings, 0.4, 326, 282, 80, 282);
+      fly(high, 0.6, 335, 334, 80, 334);
     };
     return sc;
   }

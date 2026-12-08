@@ -36,7 +36,7 @@
     <dialog class="u50t-dialog u50t-rank" id="u50t-rank" aria-labelledby="u50t-rank-title">
       <header>
         <h2 id="u50t-rank-title">排行榜</h2>
-        <form method="dialog"><button type="submit" autofocus>返回</button></form>
+        <button type="button" id="u50t-play-again" autofocus>再来一局</button>
       </header>
       <div id="u50t-result" class="u50t-result" hidden>
         <strong id="u50t-result-title"></strong>
@@ -53,7 +53,7 @@
         <ol id="u50t-rank-list" tabindex="0" aria-label="成绩列表"></ol>
         <footer class="u50t-rank-bottom">
           <button type="button" id="u50t-edit-name" aria-controls="u50t-name-form" aria-expanded="false">修改昵称</button>
-          <button type="button" id="u50t-play-again">再来一局</button>
+          <form method="dialog"><button type="submit">返回首页</button></form>
         </footer>
         <form id="u50t-name-form" hidden>
           <label for="u50t-player-name">上榜昵称</label>

@@ -1,5 +1,5 @@
 // 1to50 app shell and offline assets. Scores always use the network.
-const CACHE = "1to50-v14";
+const CACHE = "1to50-v15";
 const ASSETS = [
   "/", "/classic/", "/modern.css", "/modern.js",
   "/style.css", "/game.js", "/icons/icon.svg", "/manifest.webmanifest"
