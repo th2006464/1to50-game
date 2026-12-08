@@ -58,11 +58,11 @@ test('resubmitting a round updates its nickname without changing the record or c
       return response.json();
     }
 
-    const first = await submit({ playerName: '匿名玩家' });
+    const first = await submit({ playerName: '匿名玩家', completedAt: '2026-12-07T15:59:59.230Z' });
     const renamed = await submit({ playerName: '新昵称', timeSeconds: 1 });
     assert.equal(renamed.recordId, first.recordId);
-    assert.deepEqual(db.prepare('SELECT player_name, time_seconds FROM one_to_fifty_scores').all().map(row => ({ ...row })),
-      [{ player_name: '新昵称', time_seconds: 22.1 }]);
+    assert.deepEqual(db.prepare('SELECT player_name, time_seconds, recorded_at FROM one_to_fifty_scores').all().map(row => ({ ...row })),
+      [{ player_name: '新昵称', time_seconds: 22.1, recorded_at: '2026-12-07 15:59:59' }]);
 
     await submit({ clientId: 'client-other', playerName: '其他玩家' });
     await submit({ roundId: null });

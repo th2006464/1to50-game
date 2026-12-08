@@ -69,12 +69,18 @@ export default {
         if (!Number.isFinite(t) || t < 1 || t > 3600)
           return json({ ok: false, error: 'invalid timeSeconds' }, { status: 400 });
 
+        // Offline rounds are dated when played, rather than when their queue syncs.
+        const completed = typeof body.completedAt === "string" && roundId !== null
+          ? Date.parse(body.completedAt) : NaN;
+        const recordedAt = Number.isFinite(completed)
+          ? new Date(Math.min(completed, Date.now())).toISOString().slice(0, 19).replace("T", " ")
+          : null;
         const score = await env.DB.prepare(`
-          INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds, round_id)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds, round_id, recorded_at)
+          VALUES (?, ?, ?, ?, COALESCE(?, datetime('now')))
           ON CONFLICT (client_id, round_id) DO UPDATE SET player_name = excluded.player_name
           RETURNING id AS recordId, time_seconds AS timeSeconds
-        `).bind(body.clientId, cleanName(body.playerName), t, roundId).first();
+        `).bind(body.clientId, cleanName(body.playerName), t, roundId, recordedAt).first();
 
         const { count } = await env.DB.prepare(`
           SELECT COUNT(*) AS count FROM one_to_fifty_scores WHERE time_seconds < ?

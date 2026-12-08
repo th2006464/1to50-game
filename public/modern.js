@@ -1094,6 +1094,7 @@
       if (!mine || name) {
         const url = mine ? "/api/scores/by-name?period=today&name=" + encodeURIComponent(name) : "/api/leaderboard";
         try {
+          if (!navigator.onLine) throw new Error("Offline");
           const response = await fetch(url, { signal: request.signal });
           if (!response.ok) throw new Error("Scores unavailable");
           data = await response.json();
@@ -1186,13 +1187,18 @@
     }
   }
 
-  function rememberRound(round, name) {
+  function rememberRound(round, name, pending = round.recordId == null) {
     const history = readHistory().filter((entry) => entry.roundId !== round.roundId);
     history.unshift({
       roundId: round.roundId, recordId: round.recordId, playerName: name || "本机成绩",
-      timeSeconds: round.time, recordedAt: round.recordedAt, localOnly: round.recordId == null,
+      timeSeconds: round.time, recordedAt: round.recordedAt, localOnly: pending,
+      pendingName: pending ? name : undefined,
     });
-    localStorage.setItem("1to50.history", JSON.stringify(history.slice(0, 200)));
+    // Keep pending rounds even when there are more than 200 completed records.
+    let confirmed = 0;
+    localStorage.setItem("1to50.history", JSON.stringify(history.filter((entry) =>
+      entry.localOnly || ++confirmed <= 200
+    )));
   }
 
   function showNamePrompt() {
@@ -1205,10 +1211,27 @@
     editName.setAttribute("aria-expanded", "true");
   }
 
+  const uploadingRounds = new Set();
+  let retryTimer;
+  let syncing = false;
+
+  function scheduleSync() {
+    clearTimeout(retryTimer);
+    if (navigator.onLine) retryTimer = setTimeout(syncPendingRounds, 30000);
+  }
+
   async function uploadRound(round, name) {
-    round.uploading = true;
-    saveName.disabled = true;
-    scoreStatus.textContent = "成绩提交中…";
+    if (uploadingRounds.has(round.roundId)) return false;
+    rememberRound(round, name, true);
+    if (!navigator.onLine) {
+      if (result === round) scoreStatus.textContent = "已保存在本机，联网后同步";
+      return false;
+    }
+    uploadingRounds.add(round.roundId);
+    if (result === round) {
+      saveName.disabled = true;
+      scoreStatus.textContent = "成绩提交中…";
+    }
     const request = new AbortController();
     const timeout = setTimeout(() => request.abort(), 10000);
     try {
@@ -1221,7 +1244,10 @@
         method: "POST",
         signal: request.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId, roundId: round.roundId, playerName: name, timeSeconds: round.time }),
+        body: JSON.stringify({
+          clientId, roundId: round.roundId, playerName: name, timeSeconds: round.time,
+          completedAt: round.recordedAt,
+        }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error("Score submission failed");
@@ -1230,18 +1256,42 @@
       if (result === round) scoreStatus.textContent = `${name} · 世界排名 #${data.rank}`;
       return true;
     } catch {
-      if (result === round) scoreStatus.textContent = "上传失败，可在榜单底部保存昵称后重试";
+      if (result === round) scoreStatus.textContent = "已保存在本机，稍后自动同步";
+      scheduleSync();
       return false;
     } finally {
       clearTimeout(timeout);
-      round.uploading = false;
+      uploadingRounds.delete(round.roundId);
       if (result === round) saveName.disabled = false;
+    }
+  }
+
+  async function syncPendingRounds() {
+    const name = currentNickname();
+    if (syncing || !name || !navigator.onLine) return;
+    clearTimeout(retryTimer);
+    syncing = true;
+    let changed = false;
+    try {
+      const pending = readHistory().filter((entry) => entry.localOnly && entry.roundId);
+      for (const entry of pending.reverse()) {
+        if (uploadingRounds.has(entry.roundId)) continue;
+        const round = result?.roundId === entry.roundId ? result : {
+          roundId: entry.roundId, recordId: entry.recordId,
+          time: entry.timeSeconds, recordedAt: entry.recordedAt,
+        };
+        if (!(await uploadRound(round, entry.pendingName || name))) break;
+        changed = true;
+      }
+    } finally {
+      syncing = false;
+      if (changed && rankDialog.open) loadLeaderboard(rankPeriod, true);
     }
   }
 
   function openLeaderboard(round = null) {
     result = round;
-    rankPeriod = "all";
+    rankPeriod = navigator.onLine ? "all" : "today";
     resultPanel.hidden = !round;
     if (round) {
       round.recordedAt = new Date().toISOString();
@@ -1261,7 +1311,7 @@
     nameForm.hidden = true;
     editName.setAttribute("aria-expanded", "false");
     saveName.disabled = false;
-    for (const button of rankFilters) button.setAttribute("aria-pressed", String(button.dataset.period === "all"));
+    for (const button of rankFilters) button.setAttribute("aria-pressed", String(button.dataset.period === rankPeriod));
     rankDialog.showModal();
     loadLeaderboard(rankPeriod);
     const name = currentNickname();
@@ -1289,7 +1339,7 @@
   nameForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const round = result;
-    if (round?.uploading) return;
+    if (round && uploadingRounds.has(round.roundId)) return;
     const name = playerName.value.trim().slice(0, 16);
     if (!name) {
       nameStatus.textContent = "请输入昵称";
@@ -1304,12 +1354,14 @@
         editName.setAttribute("aria-expanded", "false");
       } else nameStatus.textContent = "昵称已保存";
       if (rankPeriod === "today") loadLeaderboard("today", !wasPrompt);
+      syncPendingRounds();
       return;
     }
     nameStatus.textContent = "更新本局成绩…";
     const uploaded = await uploadRound(round, name);
     if (result !== round) return;
-    nameStatus.textContent = uploaded ? "本局昵称已更新" : "昵称已保存，成绩更新失败，请重试";
+    nameStatus.textContent = uploaded ? "本局昵称已更新" : "昵称已保存，联网后同步成绩";
+    syncPendingRounds();
     if (uploaded) {
       if (wasPrompt) {
         rankScroll.append(nameForm);
@@ -1373,7 +1425,11 @@
   if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(wrap);
 
   let last = performance.now();
-  document.addEventListener("visibilitychange", () => { last = performance.now(); });
+  window.addEventListener("online", syncPendingRounds);
+  document.addEventListener("visibilitychange", () => {
+    last = performance.now();
+    if (!document.hidden) syncPendingRounds();
+  });
   function frame(now) {
     const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
@@ -1383,6 +1439,7 @@
   }
 
   boot();
+  syncPendingRounds();
   requestAnimationFrame(frame);
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("/service-worker.js").catch(() => {});
