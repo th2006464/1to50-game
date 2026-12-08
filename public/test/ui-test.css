@@ -1,60 +1,30 @@
-/* 1to50 UI 复刻测试页:所有选择器限定在 .u50t 命名空间内,不影响站内其它页面。
- * 画面本体由 ui-test.js 画在 320×480 的逻辑画布上,这里只负责页面外壳和系统对话框的替身。 */
+html, body {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #05080b;
+}
+
 .u50t {
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100svh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
-  background: #05080b;
+  overflow: hidden;
   color: #c8d6d8;
-  font: 14px/1.4 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
-}
-
-.u50t-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 8px 12px;
-  background: #0b1419;
-  border-bottom: 1px solid #1c2c34;
-}
-
-.u50t-bar strong { font-size: 14px; color: #e0e3e8; }
-
-.u50t-nav { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.u50t-bar button {
-  appearance: none;
-  border: 1px solid #2c4a58;
-  border-radius: 6px;
-  background: #102431;
-  color: #c8d6d8;
-  padding: 4px 9px;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.u50t-bar button:hover,
-.u50t-bar button:focus-visible {
-  border-color: #6de2ff;
-  color: #e6f8ff;
-  outline: none;
-}
-
-.u50t-bar button[aria-pressed="true"] { border-color: #6de2ff; color: #e6f8ff; background: #143644; }
-
-.u50t-status {
-  flex-basis: 100%;
-  font-size: 12px;
-  color: #7fa3ad;
-  font-variant-numeric: tabular-nums;
+  font: 16px/1.4 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
 }
 
 .u50t-stage {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -71,17 +41,10 @@
   box-shadow: 0 0 0 1px #1c2c34, 0 12px 40px rgba(0, 0, 0, 0.6);
 }
 
-.u50t-foot {
-  padding: 6px 12px;
-  font-size: 12px;
-  color: #5f7f89;
-  background: #0b1419;
-  border-top: 1px solid #1c2c34;
-}
-
-/* ---- 系统对话框替身(深色,接近旧版 Android 的 AlertDialog 观感) ---- */
 .u50t-dialog {
   width: min(280px, 80vw);
+  margin: auto;
+  touch-action: manipulation;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -103,23 +66,6 @@
 
 .u50t-dialog-score { margin: 0 0 12px; font-size: 28px; font-weight: 600; }
 
-.u50t-dialog-msg { margin: 0 0 12px; font-size: 14px; }
-
-.u50t-dialog-field { display: block; margin-bottom: 4px; }
-
-.u50t-dialog-field input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #555c61;
-  border-radius: 3px;
-  background: #121416;
-  color: #f3f3f3;
-  font: inherit;
-}
-
-.u50t-dialog-field input:focus { border-color: #6de2ff; outline: none; }
-
 .u50t-dialog-actions { display: flex; justify-content: flex-end; padding: 8px 0 4px; }
 
 .u50t-dialog-actions button {
@@ -137,14 +83,47 @@
 .u50t-dialog-actions button:hover,
 .u50t-dialog-actions button:focus-visible { background: rgba(109, 226, 255, 0.12); outline: none; }
 
-.u50t-dialog[hidden],
-.u50t-dialog-field[hidden] { display: none; }
-
-.u50t-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.u50t-rank {
+  box-sizing: border-box;
+  width: min(440px, 90vw);
+  height: min(620px, 82vh);
+  height: min(620px, 82svh);
+  padding: 16px;
+  border: 1px solid #395860;
+  border-radius: 14px;
+  background: #101f26;
+  color: #e7f6f6;
   overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
+.u50t-rank[open] { display: flex; flex-direction: column; gap: 12px; }
+.u50t-rank header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.u50t-rank h2 { margin: 0; font-size: 20px; }
+.u50t-rank form { margin: 0; padding: 0; }
+.u50t-rank button {
+  padding: 6px 12px;
+  min-height: 44px;
+  border: 1px solid #4e747b;
+  border-radius: 8px;
+  background: #142c33;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.u50t-rank button[aria-pressed="true"] { background: #b9f4e3; color: #122b2a; }
+.u50t-rank-filters { display: flex; gap: 8px; }
+.u50t-rank-filters button { flex: 1; }
+#u50t-rank-status { margin: 0; color: #adc4c9; }
+#u50t-rank-list {
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font-variant-numeric: tabular-nums;
+}
+#u50t-rank-list li { padding: 9px 0 9px 4px; border-bottom: 1px solid #2e4852; }
+.u50t-rank-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.u50t-rank-entry > div { min-width: 0; overflow-wrap: anywhere; }
+.u50t-rank-entry time { display: block; color: #adc4c9; font-size: 12px; }
+.u50t-rank-entry strong { white-space: nowrap; }

@@ -1,13 +1,4 @@
-/* 1to50 — UI 复刻测试页(隔离)
- * 逆向依据: com.westriversw.b1to50 v3.9(AndEngine GLES1, Camera 320×480, RatioResolutionPolicy, 竖屏):
- *  - GameActivity: 启动顺序(启动画面 ≥3s 后直接进菜单)与 ChangeScene 的黑场转场(0.5s 淡入 → 换场景 → 0.5s 淡出)
- *  - MainScene: 三段背景 + 5 个 TiledTextureRegion 按钮(普通/按下两帧) + LED 标题 6 帧动画 + 右上角星标
- *  - GameScene/AnswerNode/QuestionNode/TimeScore/StarNode/StarBox: 25 格棋盘, 问题队列, 七段码计时器, 3-2-1-go 倒计时
- *  - HighScoreScene/RankLocalLayer/RankWorldLayer/RankDataNode: 排行榜(入场静态摆放, 切标签才滑入)
- * 本页复刻的是布局坐标, 动画时序与观感:全部美术用 Canvas 程序化重绘, 不包含 APK 的任何图片/音频资源。
- * 隔离约束:不注册 Service Worker, 不读写 localStorage, 不请求任何网络接口;样式限定在 .u50t 命名空间内。
- * 近似部分(推测):原版位图字用同字高的系统字体代替, LED 字形与各发光体的模糊半径为估计值, 系统对话框用替身。
- */
+// Isolated game preview. High scores come from the production leaderboard API.
 "use strict";
 (() => {
   const W = 320, H = 480;
@@ -56,7 +47,6 @@
   const canvas = document.getElementById("u50t-stage");
   const ctx = canvas.getContext("2d", { alpha: false });
   const wrap = document.getElementById("u50t-wrap");
-  const statusEl = document.getElementById("u50t-status");
   let S = 1;                       // 设备像素 / 逻辑像素
   let rasters = new Map();
 
@@ -65,12 +55,12 @@
     const rect = wrap.getBoundingClientRect();
     const k = Math.min(rect.width / W, rect.height / H) * dpr;
     const next = k >= 1 ? Math.floor(k * 2) / 2 : Math.max(0.25, k);   // 半像素步进, 逻辑坐标尽量落在整点上
+    canvas.style.width = (Math.round(W * next) / dpr) + "px";
+    canvas.style.height = (Math.round(H * next) / dpr) + "px";
     if (next === S && canvas.width === Math.round(W * S)) return;
     S = next;
     canvas.width = Math.max(1, Math.round(W * S));
     canvas.height = Math.max(1, Math.round(H * S));
-    canvas.style.width = (canvas.width / dpr) + "px";
-    canvas.style.height = (canvas.height / dpr) + "px";
     rasters = new Map();
     app.dirty = true;
   }
@@ -378,9 +368,7 @@
     "START": { icon: 5.5, tx: 17, base: 23, cap: 15, tw: 70, dx: 2 },
     "SOUND": { icon: 35.5, tx: 44, base: 27, cap: 16, tw: 79, dx: 4 },
     "NO SOUND": { icon: 9.5, tx: 18, base: 27, cap: 16, tw: 119, dx: 3 },
-    "FACEBOOK": { icon: 10.5, tx: 19, base: 26, cap: 15, tw: 119, dx: 4 },
     "HIGH SCORES": { icon: 10.5, tx: 21, base: 25, cap: 15, tw: 155, dx: 2 },
-    "MORE APPS": { icon: 9.5, tx: 21, base: 21, cap: 16, tw: 131, dx: 2 }
   };
   const LABEL = {
     normal: { body: "rgba(198,208,209,0.97)", edge: "rgba(232,240,241,0.9)", line: "rgba(156,189,236,0.7)", glow: "#73A5FD", wide: "#6DA1FF", r: 2, a: 0.8, wr: 5, wa: 0.45 },
@@ -598,100 +586,10 @@
     pen(t2, 107 - t2.w / 2, 66.5, false)(g);
   }
 
-  // ---- 排行榜 ----
-  // 标题横幅 160×16: 两条向上拱的弧围成的月牙形, 奶黄色小写字
-  function paintRankTitle(g, env, text) {
-    const shape = (gg) => { gg.beginPath(); gg.moveTo(0, 15.5); gg.ellipse(80, 15.5, 80, 15, 0, Math.PI, 0); gg.quadraticCurveTo(80, 9.5, 0, 15.5); gg.closePath(); };
-    const lg = g.createLinearGradient(0, 1, 0, 15);
-    lg.addColorStop(0, "rgba(132,205,246,0.75)"); lg.addColorStop(0.45, "rgba(100,165,220,0.6)"); lg.addColorStop(1, "rgba(62,147,221,0.40)");
-    shape(g); g.fillStyle = lg; g.fill();
-    g.lineWidth = 1; g.strokeStyle = "rgba(210,236,255,0.6)"; g.stroke();
-    const tw = { global: 36, country: 48, local: 28, daily: 28 }[text] || 40;
-    const t = sysText("bold 13px " + SANS, text, tw, tw);
-    const x = 80.5 - t.w / 2;
-    g.fillStyle = "rgba(20,50,90,0.9)";
-    pen(t, x + 0.8, 10.8, false)(g);
-    g.fillStyle = "#FBF3C6";
-    pen(t, x, 10, false)(g);
-  }
-  // 底部标签 32px 高: 未选 = 描边字 + 蓝光; 选中 = 更亮的字 + 铺满整块的青色柔光(没有实底)
-  function paintTab(g, env, w, h, text, on) {
-    const tw = { Local: 36, Daily: 34, Global: 42, Country: 56 }[text] || w - 10;
-    const t = sysText("17px " + SANS, text, tw, tw);
-    const x = (w - t.w) / 2 + (on ? 1.5 : 0);
-    const face = pen(t, x, 22, false), ink = pen(t, x, 22, true);
-    if (on) {
-      env.glow(7, "#6DE2FF", 1.2, (tg) => { rr(tg, 2, 3, w - 4, h - 6, 12); tg.fill(); });
-      env.glow(2.5, "#6DE2FF", 0.9, face);
-      g.fillStyle = "#E4E6EA"; face(g);
-      return;
-    }
-    env.glow(4, "#679DFF", 0.7, face);
-    g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "rgba(140,183,248,0.62)"; ink(g);
-    g.fillStyle = "rgba(206,218,214,0.96)"; face(g);
-  }
-  // 返回按钮 90×36 "◇◀ BACK": 平时描边字, 按下时青色柔光
-  function paintBack(g, env, on) {
-    const t = sysText("16px " + SANS, "BACK", 30, 30);
-    const tri = (gg) => { gg.beginPath(); gg.moveTo(24, 16); gg.lineTo(24, 26); gg.lineTo(17.5, 21); gg.closePath(); };
-    const face = (tg) => {
-      pen(t, 30, 23, false)(tg);
-      tri(tg); tg.fill();
-    };
-    if (on) env.glow(7, "#6DE2FF", 1, (tg) => { rr(tg, 3, 4, 84, 28, 12); tg.fill(); });
-    env.glow(3, "#82D2FF", 0.7, face);
-    labelIcon(g, env, 13, 18);
-    tri(g); g.fillStyle = "rgba(130,214,254,0.4)"; g.fill();
-    g.lineWidth = 1; g.strokeStyle = "#5E93D7"; g.stroke();
-    g.fillStyle = on ? "#E4E6EA" : "rgba(206,218,214,0.96)";
-    pen(t, 30, 23, false)(g);
-    if (!on) { g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "rgba(140,183,248,0.62)"; pen(t, 30, 23, true)(g); }
-  }
-  function paintLoading(g) {
-    const t = sysText("25px " + SANS, "Loading...", 111);
-    g.fillStyle = "rgba(0,0,0,0.5)";
-    pen(t, 4.8, 20.8, false)(g);
-    g.fillStyle = "#FFFFFF";
-    pen(t, 4, 20, false)(g);
-  }
-  // 名次数字 8×12: 白色粗体数字, 无光晕
-  function paintRankDigit(g, env, d) {
-    const t = sysText("bold 15px " + SANS, String(d));
-    g.fillStyle = "#FFFFFF";
-    pen(t, 4 - t.w / 2, 12, false)(g);
-  }
-  // 表格 304×383: 半透明深底 + 表头色带 + 分隔线 + 浅色表头字
-  function paintRankTable(g, env) {
-    const w = 304, h = 383;
-    rr(g, 0.5, 0.5, w - 1, h - 1, 9);
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "rgba(46,46,46,0.60)"); bg.addColorStop(1, "rgba(40,42,44,0.60)");
-    g.fillStyle = bg; g.fill();
-    g.save();
-    rr(g, 0.5, 0.5, w - 1, h - 1, 9); g.clip();
-    g.lineWidth = 9; g.strokeStyle = "rgba(72,92,97,0.4)";
-    rr(g, 5, 5, w - 10, h - 10, 6); g.stroke();
-    g.fillStyle = "rgba(77,101,97,0.68)"; g.fillRect(0, 3, w, 8);
-    g.fillStyle = "rgba(107,119,114,0.73)"; g.fillRect(0, 20, w, 1.5);
-    g.fillStyle = "rgba(120,132,130,0.35)";
-    g.fillRect(83, 3, 1, h); g.fillRect(218, 3, 1, h);
-    g.restore();
-    // x = 文字左端; centred=true 时 x 表示中心
-    const head = (text, x, centred) => {
-      const t = sysText("bold 15px " + SANS, text);
-      const face = pen(t, centred ? x - t.w / 2 : x, 19.5, false);
-      env.glow(3, "#6DE2FF", 0.7, face);
-      g.fillStyle = "#E6F4F6"; face(g);
-    };
-    head("No.", 41.5, true); head("NAME", 85.5); head("TIME SCORES", 261, true);
-    rr(g, 1, 1, w - 2, h - 2, 9); g.lineWidth = 1.5; g.strokeStyle = "rgba(136,255,223,0.22)"; g.stroke();
-  }
-
-  const DIGIT26 = [], SEG = [], RANK8 = [];
+  const DIGIT26 = [], SEG = [];
   for (let d = 0; d < 10; d++) {
     DIGIT26.push((g, env) => paintDigit(g, env, d, 26, 31, "bold 34px " + ROUNDED, 30, "rgba(67,255,231,0.55)", 2.2, "rgba(255,255,255,0.92)"));
     SEG.push((g, env) => paintSeg(g, env, d));
-    RANK8.push((g, env) => paintRankDigit(g, env, d));
   }
 
   // ================================================================ 场景脚手架
@@ -748,19 +646,6 @@
     );
     return { setTimer(t) { setSeg(digits, t); } };
   }
-  // 排行榜行里的迷你计时器: UseScore() 把整只计时器缩到 0.26, 各贴图以自身中心为锚点
-  function makeMiniTimer(parent, X, Y) {
-    const node = new Node(0, 0, null);
-    node.visible = false;
-    parent.add(node);
-    const dot = sprite(X + 14, Y + 5, 14, 14, "coral", paintCoralDot, 6);
-    dot.setScale(0.26);
-    const d = [-20, -11, -2, 11, 20].map((o) => { const s = tiled(X + o, Y - 18, 32, 50, "seg", SEG, 4); s.setScale(0.26); return s; });
-    node.add(dot);
-    d.forEach((s) => node.add(s));
-    return { node, d, setTimer(t) { setSeg(d, t); } };
-  }
-
   // AnswerNode(f, f2): 格子中心偏移量; 子节点顺序 个位/十位/底框/提示块
   function makeCell(L, f, f2) {
     const node = new Node(0, 0, null);
@@ -839,14 +724,14 @@
   }
 
   // ================================================================ 场景:主菜单
-  let menuSc = null, gameSc = null, rankSc = null;
+  let menuSc = null, gameSc = null;
 
   function buildMenu() {
     const sc = newScene("menu");
     const base = sc.layer(), top = sc.layer();
     base.add(sprite(0, 0, W, H, "bg-menu", (g, env) => paintBackground(g, env, false)));
     const mk = (key, x, y, w, h, text, style, onTap) => {
-      const hi = style === LABEL.purple ? LABEL.purpleHi : LABEL.pressed;
+      const hi = LABEL.pressed;
       return button(base, sc, key, x, y, w, h, [
         (g, env) => paintLabel(g, env, w, h, text, style),
         (g, env) => paintLabel(g, env, w, h, text, hi)
@@ -854,9 +739,7 @@
     };
     // 坐标 = 贴图区域在 320×480 里的位置; 入场时从屏幕右侧滑到位(见 intro)
     const start = mk("btn-start", 205, 246, 97, 32, "START", LABEL.normal, () => go.game());
-    const high = mk("btn-high", 70, 361, 188, 36, "HIGH SCORES", LABEL.normal, () => go.rank());
-    const fb = mk("btn-fb", 124, 322, 146, 36, "FACEBOOK", LABEL.normal, () => notice("Facebook is currently unavailable."));
-    const more = mk("btn-more", 52, 406, 158, 28, "MORE APPS", LABEL.purple, null);   // 原版跳 Google Play, 测试页不跳转
+    const high = mk("btn-high", 70, 331, 188, 36, "HIGH SCORES", LABEL.normal, () => go.rank());
     const sound = button(base, sc, "btn-sound", 154, 282, 146, 36, [
       (g, env) => paintLabel(g, env, 146, 36, "SOUND", LABEL.normal),
       (g, env) => paintLabel(g, env, 146, 36, "SOUND", LABEL.pressed),
@@ -878,9 +761,7 @@
     // 右上角星标: 本地最好成绩对应的星数
     const star = makeStars(top, 290, 55, "right", 303, 68);
     finishScene(sc);
-    // UpdateStar(): 本地榜非空时按最好成绩亮星(带弹出动画); 榜单清空时把星收起(方便调试开关)
-    sc.updateStar = () => { star.setTime(app.rank.length ? app.rank[0].time : 100, app.rank.length > 0); };
-    sc.enterFinish = () => sc.updateStar();
+    sc.enterFinish = () => star.setTime(app.best ?? 100, app.best !== null);
     // 构造函数里的入场动画: Delay 0.3/0.4/0.5/0.6/0.7 后各用 0.3s 从右侧滑入
     sc.intro = () => {
       const fly = (a, delay, fx, fy, tx, ty) => {
@@ -889,9 +770,7 @@
       };
       fly(start, 0.3, 366, 246, 205, 246);
       fly(sound, 0.4, 326, 282, 154, 282);
-      fly(fb, 0.5, 342, 322, 124, 322);
-      fly(high, 0.6, 335, 361, 70, 361);
-      fly(more, 0.7, 342, 406, 52, 406);
+      fly(high, 0.6, 335, 331, 70, 331);
     };
     return sc;
   }
@@ -938,7 +817,7 @@
     L2.add(goSpr); L2.add(over); L2.add(boxNode);
     finishScene(sc);
 
-    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, entered: false, phase: "idle" };
+    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, phase: "idle" };
     // InitData(): 每局开始时的复位
     sc.initData = () => {
       countdownClock.clearShapeModifiers();
@@ -949,7 +828,7 @@
       boxNode.visible = false; boxPanel.clearShapeModifiers(); boxPanel.setScale(1);
       dim.visible = true;
       G.time = 0; G.next = 1; G.used = new Array(50).fill(false); G.playing = false;
-      G.helpTime = 0; G.helpUsed = false; G.msgBox = false; G.starShown = false; G.entered = false; G.phase = "idle";
+      G.helpTime = 0; G.helpUsed = false; G.msgBox = false; G.starShown = false; G.phase = "idle";
       timer.setTimer(0);
       for (const c of cells) c.reset();
       app.dirty = true;
@@ -978,17 +857,15 @@
       }));
       app.dirty = true;
     };
-    sc.enterFinish = () => { if (!G.entered) sc.ready(); };
+    sc.enterFinish = sc.ready;
 
     const gameOverMessageBox = () => {
       G.msgBox = false;
       openDialog({
-        title: "Game Over", score: G.time.toFixed(2), input: true, value: app.name,
-        onOk: (name) => { if (name) { app.name = name; addRank(name, G.time); } },
+        title: "Game Over", score: G.time.toFixed(2) + " s",
         onClose: () => { if (app.scene === sc && !app.busy) go.menu(); }
       });
     };
-    const isStarBox = () => starCount(G.time) > (app.rank.length ? starCount(app.rank[0].time) : 0);
     const showStarBox = () => {
       over.visible = false;
       boxNode.visible = true; G.starShown = true;
@@ -1006,13 +883,14 @@
       if (z && G.time > 0.1) {
         G.time = centiseconds(G.time) / 100;
         timer.setTimer(G.time);
-        if (isStarBox()) { over.addShapeModifier(new SequenceMod([new DelayMod(3)], showStarBox)); return; }
+        const newStar = starCount(G.time) > (app.best === null ? 0 : starCount(app.best));
+        app.best = Math.min(G.time, app.best ?? Infinity);
+        if (newStar) { over.addShapeModifier(new SequenceMod([new DelayMod(3)], showStarBox)); return; }
         over.addShapeModifier(new SequenceMod([new DelayMod(3)], gameOverMessageBox));
         return;
       }
       over.addShapeModifier(new SequenceMod([new DelayMod(3)], () => go.menu()));
     };
-    sc.gameOver = gameOver;
 
     const answerCell = (cell) => {
       cell.reMake();
@@ -1050,147 +928,11 @@
       if (!G.helpUsed && G.time - G.helpTime >= 2) { helpOn(); G.helpUsed = true; }
       app.dirty = true;
     });
-    // 调试用: 跳过倒计时直接进入进行中状态; hits = 预先答对的题数
-    sc.skipCountdown = (t, hits) => {
-      countdownClock.clearShapeModifiers();
-      targetDisplay.visible = true;
-      G.entered = true;
-      for (const s of ready) { s.visible = false; s.clearShapeModifiers(); }
-      goSpr.visible = false; goSpr.clearShapeModifiers();
-      dim.visible = false;
-      G.playing = true; G.time = t; G.phase = "play";
-      for (let i = 0; i < hits; i++) {
-        if (G.next === 50) break;
-        const cell = cells.find((c) => c.answer === G.next && !c.block);
-        if (!cell) break;
-        answerCell(cell);
-        advance(1);
-        G.playing = true;
-      }
-      G.time = t; G.helpTime = t;
-      timer.setTimer(t);
-      app.dirty = true;
-    };
     return sc;
-  }
-
-  // ================================================================ 场景:排行榜
-  function buildRank() {
-    const sc = newScene("rank");
-    const bottom = sc.layer(), top = sc.layer();
-    bottom.add(sprite(0, 0, W, H, "bg-game", (g, env) => paintBackground(g, env, true)));
-    button(bottom, sc, "rk-back", -3, 444, 90, 36, [(g, env) => paintBack(g, env, false), (g, env) => paintBack(g, env, true)], () => go.menu(), 6);
-    const TABS = [["local", "Local", 86, 50, "local"], ["world", "Global", 141, 54, "global"], ["country", "Country", 197, 66, "country"], ["today", "Daily", 266, 46, "daily"]];
-    for (const [id, text, x, w] of TABS) {
-      button(bottom, sc, "rk-tab-" + id, x, 446, w, 32, [(g, env) => paintTab(g, env, w, 32, text, true), (g, env) => paintTab(g, env, w, 32, text, false)], () => sc.pressTab(id), 8);
-    }
-    const L = {};
-    for (const [id, , , , banner] of TABS) L[id] = makeRankLayer(bottom, banner);
-    L.local.updateData = () => sc.localUpdate();     // 本地榜的数据是现成的, 不走联网分支
-    const rows = [];
-    for (let i = 0; i < 20; i++) rows.push(makeRankRow(top, 33, 95 + i * 17));
-    finishScene(sc);
-
-    // InitRankScene(): 本地表直接摆到位(滑入动画只在切标签时才有), 其余三个标签页挪到屏幕外
-    sc.initRank = () => {
-      rows.forEach((r) => r.clear());
-      for (const id in L) L[id].hide();
-      L.local.node.visible = true;
-      L.local.setPos(0, 0);
-      L.local.loading.visible = false;
-      L.local.parsed = true;
-      sc.localUpdate();
-      app.dirty = true;
-    };
-    // 本地表从第 2 行开始填(原版下标从 1 起); 行数组只有 0..19, 第 20 条会越界, 所以最多显示 19 条
-    sc.localUpdate = () => {
-      L.local.loading.visible = false;
-      const size = Math.min(19, app.rank.length);
-      for (let i = 0; i < size; i++) rows[i + 1].setData(app.rank[i].name, i + 1, app.rank[i].time);
-      app.dirty = true;
-    };
-    sc.isLocalIn = () => L.local.isIn();
-    // 四个标签按钮的处理: 只有当前显示的是别的标签页时才切
-    sc.pressTab = (id) => {
-      const others = {
-        local: () => L.world.isIn() || L.country.isIn() || L.today.isIn(),
-        world: () => L.local.isIn() || L.country.isIn() || L.today.isIn(),
-        country: () => L.local.isIn() || L.world.isIn() || L.today.isIn(),
-        today: () => L.local.isIn() || L.world.isIn() || L.country.isIn()
-      };
-      if (!others[id]()) return;
-      rows.forEach((r) => r.clear());
-      for (const k in L) if (k !== id) L[k].out();
-      L[id].in(id !== "local");
-      app.dirty = true;
-    };
-    return sc;
-  }
-  // RankLocalLayer / RankWorldLayer: 覆写了 setPosition, 标题/表格/Loading 三件套一起平移
-  function makeRankLayer(parent, banner) {
-    const node = new Node(0, 0, null);
-    const title = sprite(83, 50, 160, 16, "rk-title-" + banner, (g, env) => paintRankTitle(g, env, banner), 6);
-    const bg = sprite(6, 69, 304, 383, "rk-table", paintRankTable, 4);
-    const loading = sprite(100, 260, 120, 28, "rk-loading", paintLoading, 6);
-    node.add(title); node.add(bg); node.add(loading);
-    parent.add(node);
-    const layer = { node, title, bg, loading, parsed: true };
-    layer.setPos = (x, y) => {
-      title.setPosition(83 + x, 50 + y);
-      bg.setPosition(6 + x, 69 + y);
-      loading.setPosition(100 + x, 260 + y);
-    };
-    layer.isIn = () => bg.x === 6 && layer.parsed;
-    layer.hide = () => { node.visible = false; loading.visible = false; layer.setPos(340, 0); };
-    // In(): 从屏幕右侧滑入, 带一点回弹(346 → -4 → 16 → 6), 表格到位后刷新数据
-    layer.in = (online) => {
-      node.visible = true; loading.visible = true; layer.setPos(340, 0);
-      layer.parsed = !online;
-      const slide = (s, fx, tx, fy, ty, done) => {
-        s.clearShapeModifiers();
-        s.addShapeModifier(new SequenceMod([new DelayMod(0.2), new MoveMod(0.15, fx, tx, fy, ty), new MoveMod(0.1, tx, tx + 20, ty, ty), new MoveMod(0.1, tx + 20, tx + 10, ty, ty)], done || null));
-      };
-      slide(title, 423, 73, 50, 50);
-      slide(bg, 346, -4, 69, 69, () => layer.updateData());
-      slide(loading, 440, 90, 260, 260);
-    };
-    layer.out = () => { if (layer.isIn()) layer.hide(); };
-    // 联网标签页: 原版去 ranking1.westriversw.com 取数据; 测试页不联网, 模拟"请求失败"分支(Loading 消失, 空表)
-    layer.updateData = () => {
-      layer.parsed = false;
-      after(0.8, () => { loading.visible = false; layer.parsed = true; app.dirty = true; }, rankSc);
-    };
-    layer.hide();
-    return layer;
-  }
-  // RankDataNode(x, y): 星标 / 7 位名次数字 / 名字 / 国旗(本地榜不显示) / 迷你计时器
-  function makeRankRow(parent, x, y) {
-    const node = new Node(0, 0, null);
-    node.visible = false;
-    parent.add(node);
-    const row = { node, name: "" };
-    row.star = makeStars(node, x - 26, y - 7, "compact");
-    row.digits = [44, 36, 28, 20, 12, 4, -4].map((o) => tiled(x + o, y, 8, 12, "rk8", RANK8, 2));
-    row.digits.forEach((d) => node.add(d));
-    row.text = textNode(x + 65, y - 2, () => row.name);
-    node.add(row.text);
-    row.time = makeMiniTimer(node, x + 220, y);
-    row.clear = () => { row.name = ""; row.star.setTime(100, false); node.visible = false; };
-    row.setData = (name, i, t) => {
-      i = Math.min(i, 999999);
-      row.digits.forEach((d, k) => { d.setTile(Math.floor(i / Math.pow(10, k)) % 10); d.visible = k < 2 || i >= Math.pow(10, k); });
-      row.name = name;
-      row.star.setTime(t, false);
-      row.time.node.visible = true;
-      row.time.setTimer(t);
-      node.visible = true;
-    };
-    row.clear();
-    return row;
   }
 
   // ================================================================ 导演:定时器 / 转场 / 主循环
-  const app = { scene: null, now: 0, timers: [], busy: false, dirty: true, grid: false, sample: true, name: "Player", rank: [], sound: true };
+  const app = { scene: null, now: 0, timers: [], busy: false, dirty: true, best: null, sound: true };
 
   // after(秒, 回调, 所属场景): 带所属场景的定时器只在该场景是当前场景且不在转场中时触发
   function after(sec, fn, owner) {
@@ -1212,13 +954,6 @@
     if (!app.scene) return;
     app.scene.root.update(dt);
     for (const u of app.scene.updaters) u(app.scene === gameSc ? (playingAtFrameStart ? elapsed : 0) : dt);
-    updateStatus();
-  }
-  function advance(sec) {
-    const n = Math.max(1, Math.ceil(sec * 60));
-    for (let i = 0; i < n; i++) step(sec / n);
-    app.dirty = true;
-    render();
   }
   // ChangeScene(from, to): 0.5s 淡入黑场 → 换场景 → 0.5s 淡出 → onEnterTransitionDidFinish
   function changeScene(to, prep) {
@@ -1247,54 +982,12 @@
     });
     return true;
   }
-  function addRank(name, time) {
-    app.rank.push({ name, time });
-    app.rank.sort((a, b) => a.time - b.time);
-    if (app.rank.length > 20) app.rank.length = 20;
-  }
-  // 示例排行榜数据(默认开启, 可在工具栏关掉): 时间升序, 最好成绩 41.52s
-  const SAMPLE = [
-    ["Player 1", 41.52], ["Player 2", 43.1], ["Player 3", 44.87], ["Player 4", 46.03], ["Player 5", 47.75],
-    ["Player 6", 49.2], ["Player 7", 50.61], ["Player 8", 52.34], ["Player 9", 54.08], ["Player 10", 56.4],
-    ["Player 11", 58.77], ["Player 12", 61.15]
-  ];
-  function setSample(on) {
-    app.sample = on;
-    app.rank = on ? SAMPLE.map((r) => ({ name: r[0], time: r[1] })) : [];
-    if (app.scene === menuSc) menuSc.updateStar();
-    if (app.scene === rankSc && rankSc.isLocalIn()) rankSc.localUpdate();
-    app.dirty = true;
-    syncToggles();
-  }
-  function notice(msg) {
-    openDialog({ title: "Notice", msg: msg });
-  }
-
   const go = {
     menu() { changeScene(menuSc); },
     game() { changeScene(gameSc, () => gameSc.initData()); },
-    play(t, hit) {
-      if (!changeScene(gameSc, () => { gameSc.initData(); gameSc.skipCountdown(t, hit); })) return;
-      advance(1.1);
-    },
-    over() {
-      // 示例数据开启时最好成绩是 41.52s(5 星), 45.67s 只有 4 星, 所以走成绩录入框; 关闭时用 70s(0 星)保证不触发星框
-      const t = app.rank.length ? 45.67 : 70;
-      if (!changeScene(gameSc, () => { gameSc.initData(); gameSc.skipCountdown(t, 0); gameSc.gameOver(true); })) return;
-      advance(4.4);
-    },
-    star() {
-      // 27.35s = 8 星(3 金 0 银), 无论示例数据开关都会比最好成绩高, 必出星框
-      if (!changeScene(gameSc, () => { gameSc.initData(); gameSc.skipCountdown(27.35, 0); gameSc.gameOver(true); })) return;
-      advance(4.4);
-    },
     rank() {
-      if (!changeScene(rankSc, () => rankSc.initRank())) return;
-      advance(1.1);
-    },
-    intro() {
-      if (app.scene === menuSc) { menuSc.intro(); app.dirty = true; return; }
-      if (changeScene(menuSc)) after(1.05, () => { if (app.scene === menuSc) menuSc.intro(); });
+      rankDialog.showModal();
+      loadLeaderboard("all");
     }
   };
 
@@ -1315,40 +1008,8 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     app.scene.root.draw(ctx);
-    if (app.grid) drawGrid(ctx);
     app.dirty = false;
   }
-  function drawGrid(g) {
-    g.save();
-    g.font = "8px monospace";
-    g.textBaseline = "top";
-    g.lineWidth = 1 / S;
-    for (let x = 0; x <= W; x += 20) {
-      const major = x % 100 === 0;
-      g.strokeStyle = major ? "rgba(255,80,80,0.8)" : "rgba(255,255,255,0.28)";
-      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
-      if (major) { g.fillStyle = "#FF6B6B"; g.fillText(String(x), x + 2, 2); }
-    }
-    for (let y = 0; y <= H; y += 20) {
-      const major = y % 100 === 0;
-      g.strokeStyle = major ? "rgba(255,80,80,0.8)" : "rgba(255,255,255,0.28)";
-      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
-      if (major) { g.fillStyle = "#FF6B6B"; g.fillText(String(y), 2, y + 2); }
-    }
-    g.restore();
-  }
-  let statusCache = "";
-  function updateStatus() {
-    let s = "场景: " + (app.scene ? app.scene.name : "-");
-    if (app.scene === gameSc && game) {
-      s += " · 状态: " + (game.phase === "play" ? "进行中" : game.phase === "ready" ? "倒计时" : game.phase === "over" ? (game.starShown ? "新星" : "结束") : "等待");
-      s += " · 用时: " + (centiseconds(game.time) / 100).toFixed(2) + "s";
-    }
-    if (app.scene === rankSc) s += " · 本地榜 " + Math.min(19, app.rank.length) + " 条";
-    s += " · 缩放: " + S + "x";
-    if (s !== statusCache) { statusCache = s; statusEl.textContent = s; }
-  }
-
   // ================================================================ 输入
   function toStage(e) {
     const r = canvas.getBoundingClientRect();
@@ -1357,7 +1018,7 @@
   let pressed = null;
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (app.busy || dialog.open || !app.scene) return;
+    if (app.busy || dialog.open || rankDialog.open || !app.scene) return;
     const p = toStage(e), sc = app.scene;
     for (let i = sc.areas.length - 1; i >= 0; i--) {
       const a = sc.areas[i];
@@ -1383,89 +1044,88 @@
 
   // ---- 系统对话框替身 ----
   const dialog = document.getElementById("u50t-dialog");
-  const form = document.getElementById("u50t-form");
-  const dlgTitle = document.getElementById("u50t-dlg-title");
-  const dlgScore = document.getElementById("u50t-dlg-score");
-  const dlgMsg = document.getElementById("u50t-dlg-msg");
-  const dlgField = document.getElementById("u50t-dlg-field");
-  const dlgInput = document.getElementById("u50t-dlg-input");
-  let dlgOnOk = null, dlgOnClose = null;
-  function openDialog(o) {
-    dlgOnOk = o.onOk || null;
-    dlgOnClose = o.onClose || null;
-    dlgTitle.textContent = o.title;
-    dlgScore.textContent = o.score || "";
-    dlgMsg.textContent = o.msg || "";
-    dlgField.hidden = !o.input;
-    dlgInput.value = o.input ? (o.value || "") : "";
-    if (!dialog.open) dialog.showModal();
-    if (o.input) { dlgInput.focus(); dlgInput.select(); }
-  }
-  dialog.addEventListener("cancel", (e) => e.preventDefault());          // setCancelable(false)
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = dlgInput.value.trim(), ok = dlgOnOk;
-    dlgOnOk = null;
-    dialog.close("ok");
-    if (ok) ok(name);
+  const rankDialog = document.getElementById("u50t-rank");
+  const rankStatus = document.getElementById("u50t-rank-status");
+  const rankList = document.getElementById("u50t-rank-list");
+  const rankFilters = rankDialog.querySelectorAll("[data-period]");
+  const dateFormat = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   });
-  dialog.addEventListener("close", () => {
-    const f = dlgOnClose;
-    dlgOnClose = null;
-    if (f) f();
-  });
+  let rankRequest;
 
-  // ================================================================ 启动
-  const nav = document.getElementById("u50t-nav");
-  const q = (k) => new URLSearchParams(location.search).get(k);
-  function syncToggles() {
-    nav.querySelectorAll("button[data-go]").forEach((b) => {
-      if (b.dataset.go === "grid") b.setAttribute("aria-pressed", String(app.grid));
-      if (b.dataset.go === "sample") b.setAttribute("aria-pressed", String(app.sample));
-    });
+  async function loadLeaderboard(period) {
+    rankRequest?.abort();
+    const request = new AbortController();
+    rankRequest = request;
+    for (const button of rankFilters) {
+      button.setAttribute("aria-pressed", String(button.dataset.period === period));
+    }
+    rankList.replaceChildren();
+    rankList.scrollTop = 0;
+    rankStatus.hidden = false;
+    rankStatus.textContent = "加载中…";
+    try {
+      const query = period === "today" ? "?period=today" : "";
+      const response = await fetch("/api/leaderboard" + query, { signal: request.signal });
+      if (!response.ok) throw new Error("Leaderboard unavailable");
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      if (!data.ok || !Array.isArray(data.entries)) throw new Error("Invalid leaderboard");
+      rankStatus.hidden = data.entries.length > 0;
+      rankStatus.textContent = period === "today" ? "今天暂无成绩" : "暂无成绩";
+      for (const entry of data.entries) {
+        const row = document.createElement("li");
+        const body = document.createElement("div");
+        const player = document.createElement("div");
+        const date = document.createElement("time");
+        const score = document.createElement("strong");
+        body.className = "u50t-rank-entry";
+        const name = document.createElement("span");
+        name.textContent = entry.playerName;
+        const raw = String(entry.recordedAt ?? "");
+        const parsed = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(" ", "T") + "Z" : raw);
+        if (Number.isFinite(parsed.valueOf())) {
+          date.dateTime = parsed.toISOString();
+          date.textContent = dateFormat.format(parsed);
+        }
+        score.textContent = Number(entry.timeSeconds).toFixed(2) + " s";
+        player.append(name, date);
+        body.append(player, score);
+        row.append(body);
+        rankList.append(row);
+      }
+    } catch {
+      if (!request.signal.aborted) rankStatus.textContent = "排行榜加载失败，请稍后重试";
+    }
   }
-  nav.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-go]");
-    if (!b) return;
-    const k = b.dataset.go;
-    if (k === "grid") { app.grid = !app.grid; app.dirty = true; }
-    else if (k === "sample") setSample(!app.sample);
-    else if (k === "intro") go.intro();
-    else if (k === "over") go.over();
-    else if (k === "star") go.star();
-    else if (k === "play") go.play(12.34, 7);
-    else if (k === "game") go.game();
-    else if (k === "rank") go.rank();
-    else go.menu();
-    syncToggles();
-    updateStatus();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || dialog.open) return;
-    go.menu();
+
+  for (const button of rankFilters) {
+    button.addEventListener("click", () => loadLeaderboard(button.dataset.period));
+  }
+  rankDialog.addEventListener("close", () => rankRequest?.abort());
+
+  let onResultClose = null;
+  function openDialog({ title, score, onClose }) {
+    document.getElementById("u50t-dlg-title").textContent = title;
+    document.getElementById("u50t-dlg-score").textContent = score;
+    onResultClose = onClose;
+    dialog.showModal();
+  }
+  dialog.addEventListener("close", () => {
+    const callback = onResultClose;
+    onResultClose = null;
+    callback?.();
   });
 
   function boot() {
     resize();
     menuSc = buildMenu();
     gameSc = buildGame();
-    rankSc = buildRank();
-    setSample(q("sample") !== "0");
     app.scene = menuSc;
     menuSc.black.visible = false;
     menuSc.enterFinish();
-    // 首次启动: 原版启动画面 ≥3s 后直接切到菜单(入场动画此时早已播完), 所以这里也是直接显示菜单
-    const s0 = q("scene");
-    const t0 = parseFloat(q("t"));
-    if (s0 === "game") { go.game(); advance(2.6); }
-    else if (s0 === "play") { go.play(isFinite(t0) ? t0 : 12.34, Math.max(0, parseInt(q("hit") || "0", 10) || 0)); }
-    else if (s0 === "over") go.over();
-    else if (s0 === "star") go.star();
-    else if (s0 === "rank") go.rank();
-    if (q("intro") === "1") go.intro();
-    if (q("grid") === "1") app.grid = true;
-    syncToggles();
-    updateStatus();
+    menuSc.intro();
     render();
   }
 
@@ -1485,17 +1145,4 @@
   boot();
   requestAnimationFrame(frame);
 
-  // 调试钩子: 控制台里可用 __u50t.go("play", 30, 12) / __u50t.step(3) / __u50t.state()
-  window.__u50t = {
-    go: (name, t, hit) => {
-      if (name === "play") go.play(t === undefined ? 12.34 : t, hit || 0);
-      else if (name === "over") go.over();
-      else if (name === "star") go.star();
-      else if (name === "game") go.game();
-      else if (name === "rank") go.rank();
-      else go.menu();
-    },
-    step: advance,
-    state: () => ({ scene: app.scene && app.scene.name, busy: app.busy, scale: S, time: game && game.time, phase: game && game.phase, rank: app.rank.length })
-  };
 })();

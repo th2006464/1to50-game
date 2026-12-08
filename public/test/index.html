@@ -5,54 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>1to50 UI 复刻测试页(隔离)</title>
+  <title>1to50 · 测试版</title>
   <link rel="stylesheet" href="./ui-test.css">
   <script src="./ui-test.js" defer></script>
 </head>
 <body>
-  <!--
-    独立测试页:不注册 Service Worker,不引用 manifest,不读写 localStorage,不请求任何网络接口。
-    样式全部限定在 .u50t 命名空间内,与站内现有页面的 style.css 互不影响。
-  -->
   <div class="u50t" id="u50t-root">
-    <header class="u50t-bar">
-      <strong class="u50t-title">1to50 UI 复刻测试页</strong>
-      <nav class="u50t-nav" id="u50t-nav" aria-label="场景切换(开发用)">
-        <button type="button" data-go="menu">主菜单</button>
-        <button type="button" data-go="game">开始游戏</button>
-        <button type="button" data-go="play">游戏中</button>
-        <button type="button" data-go="over">Game Over</button>
-        <button type="button" data-go="star">新星</button>
-        <button type="button" data-go="rank">排行榜</button>
-        <button type="button" data-go="intro">重播入场动画</button>
-        <button type="button" data-go="grid">坐标网格</button>
-        <button type="button" data-go="sample">排行榜示例数据</button>
-      </nav>
-      <span class="u50t-status" id="u50t-status"></span>
-    </header>
-
     <main class="u50t-stage" id="u50t-wrap">
       <canvas id="u50t-stage" width="320" height="480" aria-label="1to50 游戏画面"></canvas>
     </main>
 
-    <footer class="u50t-foot">
-      隔离测试页:美术为 Canvas 程序化重绘(不含 APK 资源),不联网,不写入任何本地数据,不会影响现有页面。
-    </footer>
-
-    <!-- 对应原版的系统 AlertDialog:Game Over 成绩录入 / Notice 提示 -->
     <dialog class="u50t-dialog" id="u50t-dialog" aria-labelledby="u50t-dlg-title">
       <form method="dialog" id="u50t-form">
         <h2 class="u50t-dialog-title" id="u50t-dlg-title">Game Over</h2>
         <p class="u50t-dialog-score" id="u50t-dlg-score"></p>
-        <p class="u50t-dialog-msg" id="u50t-dlg-msg"></p>
-        <label class="u50t-dialog-field" id="u50t-dlg-field">
-          <span class="u50t-sr">名字</span>
-          <input id="u50t-dlg-input" maxlength="20" autocomplete="off" spellcheck="false">
-        </label>
         <div class="u50t-dialog-actions">
           <button type="submit" value="ok" id="u50t-dlg-ok">OK</button>
         </div>
       </form>
+    </dialog>
+    <dialog class="u50t-dialog u50t-rank" id="u50t-rank" aria-labelledby="u50t-rank-title">
+      <header>
+        <h2 id="u50t-rank-title">HIGH SCORES</h2>
+        <form method="dialog"><button type="submit" autofocus>返回</button></form>
+      </header>
+      <div class="u50t-rank-filters" aria-label="排行榜时段">
+        <button type="button" data-period="all" aria-pressed="true">全部</button>
+        <button type="button" data-period="today" aria-pressed="false">今天</button>
+      </div>
+      <p id="u50t-rank-status" role="status" hidden></p>
+      <ol id="u50t-rank-list" tabindex="0" aria-label="成绩列表"></ol>
     </dialog>
   </div>
 </body>
