@@ -379,18 +379,17 @@
   }
 
   // ---- 主菜单按钮 ----
-  // 每块标签贴图的版式(图标中心 / 文字起点 / 基线 / 大写高度 / 文字宽 / 按下时文字右移)都按图集逐像素量得
   const LABEL_POS = {
-    "START": { icon: 5.5, tx: 17, base: 23, cap: 15, tw: 70, dx: 2 },
-    "SOUND": { icon: 35.5, tx: 44, base: 27, cap: 16, tw: 79, dx: 4 },
-    "NO SOUND": { icon: 9.5, tx: 18, base: 27, cap: 16, tw: 119, dx: 3 },
-    "HIGH SCORES": { icon: 10.5, tx: 21, base: 25, cap: 15, tw: 155, dx: 2 },
+    "开始游戏": { icon: 10, tx: 25, base: 25, size: 21, dx: 2 },
+    "音效：开": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
+    "音效：关": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
+    "排行榜": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
+    "返回": { icon: 11, tx: 24, base: 28, size: 16, dx: 2 },
+    "重新开始": { icon: 11, tx: 24, base: 28, size: 16, dx: 2 }
   };
   const LABEL = {
     normal: { body: "rgba(198,208,209,0.97)", edge: "rgba(232,240,241,0.9)", line: "rgba(156,189,236,0.7)", glow: "#73A5FD", wide: "#6DA1FF", r: 2, a: 0.8, wr: 5, wa: 0.45 },
     pressed: { body: "#D6D9E2", edge: "rgba(255,255,255,0.9)", line: "rgba(166,229,245,0.7)", glow: "#6DE2FF", r: 9, a: 0.8 },
-    purple: { body: "rgba(208,220,216,0.97)", edge: "rgba(236,232,246,0.9)", line: "rgba(165,81,237,0.7)", glow: "#8604FF", r: 7, a: 0.8 },
-    purpleHi: { body: "#D6D9E2", edge: "rgba(255,255,255,0.9)", line: "rgba(190,140,250,0.7)", glow: "#8604FF", r: 7, a: 0.8 }
   };
   // 图标: 上下左右四颗小菱形(蓝) + 一圈青蓝光
   function labelIcon(g, env, cx, cy) {
@@ -404,9 +403,9 @@
     each(g, 1.3); g.fillStyle = "#2B5EC0"; g.fill();
   }
   function paintLabel(g, env, tw, th, text, st) {
-    const p = LABEL_POS[text] || { icon: 9.5, tx: 21, base: th / 2 + 7, cap: 15, tw: tw - 34, dx: 0 };
-    const pressed = st === LABEL.pressed || st === LABEL.purpleHi;
-    const t = sysText((p.cap >= 16 ? 22 : 21) + "px " + SANS, text, p.tw, p.tw);
+    const p = LABEL_POS[text];
+    const pressed = st === LABEL.pressed;
+    const t = sysText("bold " + p.size + "px " + SANS, text, tw - p.tx - 7);
     const x0 = p.tx + (pressed ? p.dx : 0);
     const face = pen(t, x0, p.base, false), ink = pen(t, x0, p.base, true);
     labelIcon(g, env, p.icon, p.base - 8);
@@ -631,6 +630,60 @@
     return a;
   }
 
+  function labelButton(layer, scene, key, x, y, width, height, text, onTap) {
+    return button(layer, scene, key, x, y, width, height, [
+      (g, env) => paintLabel(g, env, width, height, text, LABEL.normal),
+      (g, env) => paintLabel(g, env, width, height, text, LABEL.pressed)
+    ], onTap, 8);
+  }
+
+  // Short synthesized cues. One audio context avoids loading on each tap.
+  const soundCues = {
+    tap: ["sine", [540], 0.055],
+    count: ["triangle", [420], 0.10],
+    go: ["triangle", [620, 820], 0.095],
+    correct: ["sine", [740, 980], 0.055],
+    miss: ["triangle", [190, 140], 0.075],
+    finish: ["sine", [520, 660, 880], 0.13]
+  };
+  let audioContext;
+  function unlockAudio() {
+    if (!app.sound) return;
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    try {
+      audioContext ??= new Audio({ latencyHint: "interactive" });
+      if (audioContext.state !== "running") audioContext.resume().catch(() => {});
+    } catch {
+      // The game remains playable when the browser cannot initialize audio.
+    }
+  }
+
+  function playSound(cue) {
+    if (!app.sound || !audioContext) return;
+    if (audioContext.state !== "running") {
+      if (cue === "tap") audioContext.resume().then(() => {
+        if (audioContext.state === "running") playSound(cue);
+      }).catch(() => {});
+      return;
+    }
+    const [wave, pitches, duration] = soundCues[cue];
+    const now = audioContext.currentTime;
+    for (const [index, pitch] of pitches.entries()) {
+      const start = now + index * duration * 0.8;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = wave;
+      oscillator.frequency.value = pitch;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration);
+    }
+  }
+
   // ================================================================ 游戏状态与控件
   let game = null;
   const rnd = (n) => Math.floor(Math.random() * n);
@@ -745,22 +798,17 @@
   function buildMenu() {
     const sc = newScene("menu");
     const base = sc.layer(), top = sc.layer();
-    const mk = (key, x, y, w, h, text, style, onTap) => {
-      const hi = LABEL.pressed;
-      return button(base, sc, key, x, y, w, h, [
-        (g, env) => paintLabel(g, env, w, h, text, style),
-        (g, env) => paintLabel(g, env, w, h, text, hi)
-      ], onTap, 10);
-    };
-    // 坐标 = 贴图区域在 320×480 里的位置; 入场时从屏幕右侧滑到位(见 intro)
-    const start = mk("btn-start", 205, 246, 97, 32, "START", LABEL.normal, () => go.game());
-    const high = mk("btn-high", 70, 331, 188, 36, "HIGH SCORES", LABEL.normal, () => go.rank());
+    const start = labelButton(base, sc, "btn-start", 177, 246, 123, 36, "开始游戏", () => go.game());
+    const high = labelButton(base, sc, "btn-high", 70, 331, 188, 36, "排行榜", () => go.rank());
     const sound = button(base, sc, "btn-sound", 154, 282, 146, 36, [
-      (g, env) => paintLabel(g, env, 146, 36, "SOUND", LABEL.normal),
-      (g, env) => paintLabel(g, env, 146, 36, "SOUND", LABEL.pressed),
-      (g, env) => paintLabel(g, env, 146, 36, "NO SOUND", LABEL.normal),
-      (g, env) => paintLabel(g, env, 146, 36, "NO SOUND", LABEL.pressed)
-    ], () => { app.sound = !app.sound; }, 10);
+      (g, env) => paintLabel(g, env, 146, 36, "音效：开", LABEL.normal),
+      (g, env) => paintLabel(g, env, 146, 36, "音效：开", LABEL.pressed),
+      (g, env) => paintLabel(g, env, 146, 36, "音效：关", LABEL.normal),
+      (g, env) => paintLabel(g, env, 146, 36, "音效：关", LABEL.pressed)
+    ], () => {
+      app.sound = !app.sound;
+      if (app.sound) { unlockAudio(); playSound("tap"); }
+    }, 10);
     sound.base = () => (app.sound ? 0 : 2);
     sound.release();
     // LED 标题: 6 帧循环动画
@@ -783,7 +831,7 @@
         a.n.setPosition(fx, fy); a.n.clearShapeModifiers();
         a.n.addShapeModifier(new SequenceMod([new DelayMod(delay), new MoveMod(0.3, fx, tx, fy, ty)]));
       };
-      fly(start, 0.3, 366, 246, 205, 246);
+      fly(start, 0.3, 366, 246, 177, 246);
       fly(sound, 0.4, 326, 282, 154, 282);
       fly(high, 0.6, 335, 331, 70, 331);
     };
@@ -794,9 +842,11 @@
   function buildGame() {
     const sc = newScene("game");
     const L0 = sc.layer(), L1 = sc.layer(), L2 = sc.layer();
-    L0.add(sprite(0, 0, W, 52, "game-header", paintGameHeader));
-    L0.add(sprite(5, 66, 40, 24, "lbl-next", (g, env) => paintSmallLabel(g, env, 40, 24, "Next", 24), 6));
-    L0.add(sprite(234, 66, 80, 24, "lbl-time", (g, env) => paintSmallLabel(g, env, 80, 24, "Time Score", 65), 6));
+    const header = L0.add(sprite(0, 0, W, 52, "game-header", paintGameHeader));
+    header.setScaleCenter(0, 0);
+    header.setScale(1, 0.67);
+    L0.add(sprite(5, 81, 48, 24, "lbl-next", (g, env) => paintSmallLabel(g, env, 48, 24, "目标", 34), 6));
+    L0.add(sprite(234, 81, 80, 24, "lbl-time", (g, env) => paintSmallLabel(g, env, 80, 24, "用时", 36), 6));
     const dim = screenShade();
     dim.alpha = 0.5;
     dim.visible = false;
@@ -822,7 +872,7 @@
       board.setPosition(0, extraHeight * 0.55);
       L2.setPosition(0, extraHeight * 0.55);
     };
-    const timer = makeTimer(L0, 184, 94);
+    const timer = makeTimer(L0, 184, 106);
     const targetDisplay = L0.add(new Node(66, 42, (g) => {
       g.fillStyle = "#baf6e8";
       g.font = "bold 29px " + SANS;
@@ -830,14 +880,22 @@
       g.textBaseline = "middle";
       g.fillText(String(G.next), 0, 21);
     }));
-    targetDisplay.setPosition(14, 94);
+    targetDisplay.setPosition(14, 105);
     const countdownClock = L2.add(new Node(0, 0, null));
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
     L2.add(goSpr); L2.add(over); L2.add(boxNode);
+    const controls = sc.layer();
+    labelButton(controls, sc, "game-back", 5, 36, 88, 44, "返回", () => go.menu());
+    labelButton(controls, sc, "game-restart", 200, 36, 116, 44, "重新开始", () => go.restart());
     finishScene(sc);
 
     const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, phase: "idle" };
+    sc.stop = () => {
+      G.playing = false;
+      countdownClock.clearShapeModifiers();
+      over.clearShapeModifiers();
+    };
     // InitData(): 每局开始时的复位
     sc.initData = () => {
       countdownClock.clearShapeModifiers();
@@ -858,8 +916,14 @@
     const start = () => { targetDisplay.visible = true; dim.visible = false; G.playing = true; G.phase = "play"; app.dirty = true; };
     const show = (s) => {
       for (const digit of ready) digit.visible = false;
-      s.clearShapeModifiers(); s.alpha = 0; s.visible = true; s.addShapeModifier(new AlphaMod(0.4, 0, 1)); };
+      s.clearShapeModifiers();
+      s.alpha = 0;
+      s.visible = true;
+      s.addShapeModifier(new AlphaMod(0.4, 0, 1));
+      playSound("count");
+    };
     const drawStart = () => {
+      playSound("go");
       ready[0].visible = false;
       goSpr.clearShapeModifiers(); goSpr.alpha = 0; goSpr.visible = true;
       goSpr.addShapeModifier(new AlphaMod(0.2, 0, 1));
@@ -882,7 +946,7 @@
     const gameOverMessageBox = () => {
       G.msgBox = false;
       openDialog({
-        title: "Game Over", score: G.time.toFixed(2) + " s",
+        title: "游戏结束", score: G.time.toFixed(2) + " s",
         onClose: () => { if (app.scene === sc && !app.busy) go.menu(); }
       });
     };
@@ -896,6 +960,7 @@
     };
     // GameOver(z): z = 是否通关; 通关且成绩更好时弹星框, 否则 3s 后弹成绩录入框
     const gameOver = (z) => {
+      playSound(z ? "finish" : "miss");
       G.playing = false; G.msgBox = true; G.phase = "over";
       dim.visible = true;
       over.clearShapeModifiers(); over.alpha = 0; over.visible = true;
@@ -914,6 +979,7 @@
 
     const answerCell = (cell) => {
       cell.reMake();
+      if (G.next < 50) playSound("correct");
       G.helpTime = G.time;
       G.helpUsed = false;
       if (G.next === 50) {
@@ -936,7 +1002,10 @@
       for (const cell of cells) {
         if (cell.block || x < cell.x0 || x > cell.x0 + 60 || boardY < cell.y0 || boardY > cell.y0 + 60) continue;
         if (G.next === cell.answer) answerCell(cell);
-        else cell.miss();
+        else {
+          cell.miss();
+          playSound("miss");
+        }
         return;
       }
     };
@@ -1004,8 +1073,16 @@
     return true;
   }
   const go = {
-    menu() { changeScene(menuSc); },
+    menu() {
+      if (app.scene === gameSc && !app.busy) gameSc.stop();
+      changeScene(menuSc);
+    },
     game() { changeScene(gameSc, () => gameSc.initData()); },
+    restart() {
+      if (app.scene !== gameSc || app.busy) return;
+      gameSc.initData();
+      gameSc.ready();
+    },
     rank() {
       rankDialog.showModal();
       loadLeaderboard("all");
@@ -1052,12 +1129,16 @@
     if (sc.onDown) { sc.onDown(p.x, p.y); app.dirty = true; }
   });
   window.addEventListener("pointerup", () => {
+    unlockAudio();
     if (!pressed) return;
     const a = pressed;
     pressed = null;
     a.release();
     app.dirty = true;
-    if (a.onTap) a.onTap();
+    if (a.onTap) {
+      playSound("tap");
+      a.onTap();
+    }
   });
   window.addEventListener("pointercancel", () => {
     if (!pressed) return;
