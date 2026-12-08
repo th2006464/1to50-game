@@ -493,7 +493,7 @@
   }
 
   // ---- 数字 ----
-  // 格子里的白字 26×31 / 队列里的灰色大数字 41×51: 圆头粗体数字, 居中, 1px 薄荷绿描边 + 薄荷绿光晕
+  // 格子数字: 圆头粗体，居中绘制并加薄荷绿描边。
   function paintDigit(g, env, d, w, h, font, base, line, lw, body) {
     const t = sysText(font, String(d));
     const face = pen(t, (w - t.w) / 2, base, false);
@@ -504,29 +504,23 @@
     g.fillStyle = body;
     face(g);
   }
-  // 七段码 32×50: 3px 细线段, 亮段珊瑚色 + 红色光晕, 未亮段深灰(排行榜里整只计时器按 0.26 缩放使用)
+  // 用独立配色绘制七段码，只点亮当前数字需要的笔画。
   const SEG_MAP = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"];
-  const SEG_LINE = { a: [3, 5, 28, 5], g: [3, 25, 28, 25], d: [3, 47, 28, 47], f: [6.5, 8.5, 6.5, 21.5], b: [24.5, 8.5, 24.5, 21.5], e: [6.5, 28.5, 6.5, 41.5], c: [24.5, 28.5, 24.5, 41.5] };
-  function segs(gg, keys) {
-    for (const k of keys) {
-      const s = SEG_LINE[k];
-      gg.beginPath(); gg.moveTo(s[0], s[1]); gg.lineTo(s[2], s[3]); gg.stroke();
-    }
-  }
+  const SEG_LINE = { a: [6, 5, 26, 5], g: [6, 25, 26, 25], d: [6, 45, 26, 45], f: [5, 10, 5, 20], b: [27, 10, 27, 20], e: [5, 30, 5, 40], c: [27, 30, 27, 40] };
   function paintSeg(g, env, d) {
-    const on = SEG_MAP[d], off = "abcdefg".split("").filter((k) => !on.includes(k)).join("");
-    g.lineCap = "butt"; g.lineWidth = 3;
-    env.glow(5, "#FF6767", 0.6, (tg) => { tg.lineWidth = 3; tg.lineCap = "butt"; segs(tg, on); });
-    if (off) {
-      env.glow(4, "#FF6767", 0.25, (tg) => { tg.lineWidth = 3; tg.lineCap = "butt"; segs(tg, off); });
-      g.strokeStyle = "rgba(74,74,74,0.55)"; segs(g, off);
+    g.lineCap = "round";
+    g.lineWidth = 3.5;
+    g.strokeStyle = "#ffb180";
+    for (const segment of SEG_MAP[d]) {
+      const [x1, y1, x2, y2] = SEG_LINE[segment];
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke();
     }
-    g.strokeStyle = "#DAB1AD"; segs(g, on);
   }
-  // 计时器的小数点: 14×14 贴图正中一个 5×5 的珊瑚色方块 + 红色光晕
-  function paintCoralDot(g, env) {
-    env.glow(4, "#FF6767", 0.7, (tg) => tg.fillRect(4.5, 4.5, 5, 5));
-    g.fillStyle = "#DBB0AC";
+  function paintCoralDot(g) {
+    g.fillStyle = "#ffb180";
     g.fillRect(4.5, 4.5, 5, 5);
   }
 
@@ -562,14 +556,6 @@
     ];
     for (const [x0, y0, x1, y1, r, c] of fills) { rr(g, x0, y0, x1 - x0, y1 - y0, r); g.fillStyle = c; g.fill(); }
   }
-  // 问题队列里代表"还没轮到"的灰色圆角小方框 22×23
-  function paintQueueDot(g, env) {
-    const p = (gg) => rr(gg, 5, 5.5, 12, 12, 3);
-    env.glow(3, "#3DFFE6", 0.5, (tg) => { p(tg); tg.fill(); });
-    p(g); g.fillStyle = "rgba(195,195,195,0.6)"; g.fill();
-    g.lineWidth = 1; g.strokeStyle = "rgba(230,216,218,0.6)"; g.stroke();
-  }
-
   // ---- 倒计时 / go! / Game Over(衬线体美术字, 白字 + 白色横向光带) ----
   function paintReady(g, env, text, w, h) {
     const t = sysText("bold 127px " + SERIF, text);
@@ -701,10 +687,9 @@
     rr(g, 1, 1, w - 2, h - 2, 9); g.lineWidth = 1.5; g.strokeStyle = "rgba(136,255,223,0.22)"; g.stroke();
   }
 
-  const DIGIT26 = [], DIGIT41 = [], SEG = [], RANK8 = [];
+  const DIGIT26 = [], SEG = [], RANK8 = [];
   for (let d = 0; d < 10; d++) {
     DIGIT26.push((g, env) => paintDigit(g, env, d, 26, 31, "bold 34px " + ROUNDED, 30, "rgba(67,255,231,0.55)", 2.2, "rgba(255,255,255,0.92)"));
-    DIGIT41.push((g, env) => paintDigit(g, env, d, 41, 51, "bold 60px " + ROUNDED, 47, "rgba(222,222,222,0.6)", 1.6, "rgba(195,195,195,0.6)"));
     SEG.push((g, env) => paintSeg(g, env, d));
     RANK8.push((g, env) => paintRankDigit(g, env, d));
   }
@@ -736,23 +721,32 @@
   let game = null;
   const rnd = (n) => Math.floor(Math.random() * n);
 
-  function setSeg(d, t) {
-    const s = Math.floor(t), m = Math.floor(t * 100) % 100;
-    d[0].setTile(Math.floor(s / 100) % 10);
-    d[1].setTile(Math.floor(s / 10) % 10);
-    d[2].setTile(s % 10);
-    d[3].setTile(Math.floor(m / 10) % 10);
-    d[4].setTile(m % 10);
+  function centiseconds(t) {
+    // Absorb floating-point noise at exact hundredths without rounding the display up.
+    return Math.floor(t * 100 + 1e-9);
   }
-  // TimeScore(小数点 + 5 位七段码), 数字 32×50, 依次是 百秒/十秒/秒/十分秒/百分秒
+
+  function setSeg(d, t) {
+    const total = centiseconds(t);
+    const seconds = Math.floor(total / 100);
+    const hundredths = total % 100;
+    d[0].setTile(Math.floor(seconds / 100) % 10);
+    d[1].setTile(Math.floor(seconds / 10) % 10);
+    d[2].setTile(seconds % 10);
+    d[3].setTile(Math.floor(hundredths / 10));
+    d[4].setTile(hundredths % 10);
+  }
+
   function makeTimer(parent, x, y) {
     const node = new Node(0, 0, null);
+    node.setPosition(x, y);
+    node.setScale(0.78);
     parent.add(node);
-    const dot = sprite(x + 91.5, y, 14, 14, "coral", paintCoralDot, 6);
-    const d = [0, 32, 64, 100, 132].map((o) => tiled(x + o, y - 38, 32, 50, "seg", SEG, 4));
-    node.add(dot);
-    d.forEach((s) => node.add(s));
-    return { node, dot, d, setTimer(t) { setSeg(d, t); } };
+    node.add(sprite(91.5, 38, 14, 14, "coral", paintCoralDot, 6));
+    const digits = [0, 32, 64, 100, 132].map((offset) =>
+      node.add(tiled(offset, 0, 32, 50, "seg", SEG, 4))
+    );
+    return { setTimer(t) { setSeg(digits, t); } };
   }
   // 排行榜行里的迷你计时器: UseScore() 把整只计时器缩到 0.26, 各贴图以自身中心为锚点
   function makeMiniTimer(parent, X, Y) {
@@ -844,86 +838,6 @@
     return cell;
   }
 
-  // QuestionNode: 个位/十位 41×51 + 一个 22×23 的占位小方框; 子节点用舞台绝对坐标
-  function newQuestion(L) {
-    const node = new Node(0, 0, null);
-    node.visible = false;
-    L.add(node);
-    const q = {
-      node,
-      units: tiled(0, 0, 41, 51, "d41", DIGIT41, 6),
-      tens: tiled(0, 0, 41, 51, "d41", DIGIT41, 6),
-      dot: sprite(8, -34, 22, 23, "qdot", paintQueueDot, 5),
-      answered: false, pos: 0, answer: 0, del: false, inUse: false,
-      x1: 0, y1: 0, x10: 0, y10: 0
-    };
-    q.units.visible = false; q.tens.visible = false; q.dot.visible = false;
-    q.dot.setScale(0);
-    node.add(q.units); node.add(q.tens); node.add(q.dot);
-    return q;
-  }
-  // NextPos(): 队列位置 0→1→2→3→4 各走一步; 位置 0 是刚出生, 位置 5 起不再变化
-  function qNextPos(q) {
-    if (q.answered) return;
-    q.units.clearShapeModifiers(); q.tens.clearShapeModifiers(); q.dot.clearShapeModifiers();
-    const p = q.pos;
-    if (p === 0) {
-      q.dot.visible = true; q.dot.alpha = 0.39215687; q.dot.setPosition(161, 159);
-      q.dot.addShapeModifier(new ScaleMod(0.3, 0, 0.48));
-      q.units.visible = false; q.units.setScale(0.2); q.units.setPosition(136 + q.x1, 139 + q.y1);
-      q.tens.visible = false; q.tens.setScale(0.2); q.tens.setPosition(136 + q.x10, 139 + q.y10);
-    }
-    if (p === 1) {
-      q.dot.setScale(0.48); q.dot.alpha = 0.78431374;
-      q.dot.addShapeModifier(new MoveMod(0.3, 161, 149, 159, 159));
-    }
-    if (p === 2) {
-      q.dot.alpha = 1;
-      q.dot.addShapeModifier(new MoveMod(0.3, 149, 137, 159, 159));
-    }
-    if (p === 3) {
-      q.dot.setPosition(137, 159);
-      q.dot.addShapeModifier(new AlphaMod(0.1, 1, 0));
-      q.units.visible = true; q.units.setPosition(112 + q.x1, 139 + q.y1);
-      q.units.addShapeModifier(new ScaleMod(0.3, 0.2, 0.4));
-      q.units.addShapeModifier(new MoveMod(0.3, 112 + q.x1, 89 + q.x1, 139 + q.y1, 135 + q.y1));
-      if (q.answer >= 10) {
-        q.tens.visible = true; q.tens.setPosition(112 + q.x10, 139 + q.y10);
-        q.tens.addShapeModifier(new ScaleMod(0.3, 0.2, 0.4));
-        q.tens.addShapeModifier(new MoveMod(0.3, 112 + q.x10, 89 + q.x10, 139 + q.y10, 135 + q.y10));
-      }
-    }
-    if (p === 4) {
-      q.dot.visible = false;
-      q.units.addShapeModifier(new ScaleMod(0.3, 0.4, 1));
-      q.units.addShapeModifier(new MoveMod(0.3, 89 + q.x1, 39 + q.x1, 135 + q.y1, 122 + q.y1));
-      if (q.answer >= 10) {
-        q.tens.addShapeModifier(new ScaleMod(0.3, 0.4, 1));
-        q.tens.addShapeModifier(new MoveMod(0.3, 89 + q.x10, 39 + q.x10, 135 + q.y10, 122 + q.y10));
-      }
-    }
-    q.pos++;
-  }
-  function qSetValue(q, v) {
-    if (v < 10) {
-      q.units.setTile(v);
-      q.x1 = 20; q.y1 = 5;
-    } else {
-      q.units.setTile(v % 10); q.tens.setTile(Math.floor(v / 10));
-      q.x1 = 37; q.y1 = 3; q.x10 = 3; q.y10 = 3;
-      q.units.setScaleCenter(3, 26); q.tens.setScaleCenter(35, 26);
-    }
-  }
-  // SetAnswer(): 数字向左飞出屏幕, 停 0.2s 后整只节点隐藏并标记待回收
-  function qSetAnswer(q) {
-    q.answered = true;
-    q.units.addShapeModifier(new SequenceMod([
-      new MoveMod(0.3, 39 + q.x1, -160 + q.x1, 122 + q.y1, 122 + q.y1),
-      new DelayMod(0.2)
-    ], () => { q.node.visible = false; q.del = true; }));
-    if (q.answer >= 10) q.tens.addShapeModifier(new MoveMod(0.3, 42 + q.x10, -157 + q.x10, 125 + q.y10, 125 + q.y10));
-  }
-
   // ================================================================ 场景:主菜单
   let menuSc = null, gameSc = null, rankSc = null;
 
@@ -1009,41 +923,26 @@
     const boxStar = makeStars(boxNode, 102, 265, "center", 160, 250);
     const cells = [];
     for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(makeCell(L0, 38 + 61 * c, 180 + 61 * r));
-    const timer = makeTimer(L0, 150, 132);
-    const questionLayer = L0.add(new Node(0, 0, null));
+    const timer = makeTimer(L0, 184, 94);
+    const targetDisplay = L0.add(new Node(66, 42, (g) => {
+      g.fillStyle = "#baf6e8";
+      g.font = "bold 29px " + SANS;
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      g.fillText(String(G.next), 0, 21);
+    }));
+    targetDisplay.setPosition(14, 94);
     const countdownClock = L2.add(new Node(0, 0, null));
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
     L2.add(goSpr); L2.add(over); L2.add(boxNode);
     finishScene(sc);
 
-    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, qs: [], pool: [], helpTime: 0, helpUsed: false, msgBox: false, starShown: false, entered: false, phase: "idle" };
-    const firstQuestion = () => G.qs.find((q) => !q.answered) || null;
-
-    // AddQuestion(): 队列里已有的节点各前进一位, 再从对象池(15 个)取一个新节点放到队首预览位
-    const qAdd = () => {
-      for (let i = G.qs.length - 1; i >= 0; i--) qNextPos(G.qs[i]);
-      if (G.next > 50) return;
-      let q = G.pool.find((n) => !n.inUse);
-      if (!q) {
-        if (G.pool.length >= 15) return;
-        q = newQuestion(questionLayer);
-        G.pool.push(q);
-      }
-      questionLayer.remove(q.node); questionLayer.add(q.node);       // 新节点画在最上层
-      q.node.visible = true; q.del = false; q.answered = false; q.pos = 0; q.answer = 0;
-      q.x1 = q.y1 = q.x10 = q.y10 = 0;
-      q.inUse = true;
-      qNextPos(q);
-      q.answer = G.next++;
-      qSetValue(q, q.answer);
-      G.qs.push(q);
-    };
-
+    const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, entered: false, phase: "idle" };
     // InitData(): 每局开始时的复位
     sc.initData = () => {
       countdownClock.clearShapeModifiers();
-      questionLayer.visible = false;
+      targetDisplay.visible = false;
       for (const s of ready) { s.visible = false; s.clearShapeModifiers(); s.alpha = 1; }
       goSpr.visible = false; goSpr.clearShapeModifiers(); goSpr.alpha = 1; goSpr.setPosition(111, 204);
       over.visible = false; over.clearShapeModifiers(); over.alpha = 1;
@@ -1052,15 +951,12 @@
       G.time = 0; G.next = 1; G.used = new Array(50).fill(false); G.playing = false;
       G.helpTime = 0; G.helpUsed = false; G.msgBox = false; G.starShown = false; G.entered = false; G.phase = "idle";
       timer.setTimer(0);
-      for (const q of G.qs) { q.inUse = false; q.node.visible = false; q.del = false; q.answered = false; }
-      G.qs = [];
       for (const c of cells) c.reset();
-      qAdd(); qAdd(); qAdd(); qAdd(); qAdd();
       app.dirty = true;
     };
 
     // Ready(): 3-2-1-go 倒计时, 每次进入游戏场景都会走一遍
-    const start = () => { questionLayer.visible = true; dim.visible = false; G.playing = true; G.phase = "play"; app.dirty = true; };
+    const start = () => { targetDisplay.visible = true; dim.visible = false; G.playing = true; G.phase = "play"; app.dirty = true; };
     const show = (s) => {
       for (const digit of ready) digit.visible = false;
       s.clearShapeModifiers(); s.alpha = 0; s.visible = true; s.addShapeModifier(new AlphaMod(0.4, 0, 1)); };
@@ -1108,7 +1004,7 @@
       over.clearShapeModifiers(); over.alpha = 0; over.visible = true;
       over.addShapeModifier(new AlphaMod(0.2, 0, 1));
       if (z && G.time > 0.1) {
-        G.time = Math.floor(G.time * 100) / 100;
+        G.time = centiseconds(G.time) / 100;
         timer.setTimer(G.time);
         if (isStarBox()) { over.addShapeModifier(new SequenceMod([new DelayMod(3)], showStarBox)); return; }
         over.addShapeModifier(new SequenceMod([new DelayMod(3)], gameOverMessageBox));
@@ -1118,55 +1014,56 @@
     };
     sc.gameOver = gameOver;
 
-    const answerCell = (cell, q) => {
-      qSetAnswer(q);
+    const answerCell = (cell) => {
       cell.reMake();
-      qAdd();
-      G.helpTime = G.time; G.helpUsed = false;
+      G.helpTime = G.time;
+      G.helpUsed = false;
+      if (G.next === 50) {
+        targetDisplay.visible = false;
+        gameOver(true);
+      } else {
+        G.next++;
+      }
       app.dirty = true;
-      if (q.answer === 50) gameOver(true);
     };
     const helpOn = () => {
-      const q = firstQuestion();
-      if (!q) return;
-      for (const c of cells) if (c.answer === q.answer) c.light();
+      const cell = cells.find((c) => c.answer === G.next && !c.block);
+      if (cell) cell.light();
     };
     // onSceneTouchEvent(ACTION_DOWN)
     sc.onDown = (x, y) => {
       if (G.starShown) { if (G.msgBox) gameOverMessageBox(); return; }
       if (!G.playing) return;
-      const q = firstQuestion();
       for (const cell of cells) {
         if (cell.block || x < cell.x0 || x > cell.x0 + 60 || y < cell.y0 || y > cell.y0 + 60) continue;
-        if (q && q.answer === cell.answer) answerCell(cell, q);
+        if (G.next === cell.answer) answerCell(cell);
         else cell.miss();
         return;
       }
     };
-    // Tick(dt): 计时, 300s 强制结束, 2s 无进展给提示, 回收已飞走的数字
+    // 计时使用前台经过的时间，动画帧的限幅不影响成绩。
     sc.updaters.push((dt) => {
-      if (G.qs.some((q) => q.del)) G.qs = G.qs.filter((q) => { if (q.del) { q.inUse = false; return false; } return true; });
       if (!G.playing) return;
-      G.time += dt;
-      if (G.time > 300) { gameOver(false); return; }
-      if (!G.helpUsed && G.time - G.helpTime >= 2) { helpOn(); G.helpUsed = true; }
+      G.time = Math.min(300, G.time + dt);
       timer.setTimer(G.time);
+      if (G.time === 300) { gameOver(false); return; }
+      if (!G.helpUsed && G.time - G.helpTime >= 2) { helpOn(); G.helpUsed = true; }
       app.dirty = true;
     });
     // 调试用: 跳过倒计时直接进入进行中状态; hits = 预先答对的题数
     sc.skipCountdown = (t, hits) => {
       countdownClock.clearShapeModifiers();
-      questionLayer.visible = true;
+      targetDisplay.visible = true;
       G.entered = true;
       for (const s of ready) { s.visible = false; s.clearShapeModifiers(); }
       goSpr.visible = false; goSpr.clearShapeModifiers();
       dim.visible = false;
       G.playing = true; G.time = t; G.phase = "play";
       for (let i = 0; i < hits; i++) {
-        const q = firstQuestion();
-        const cell = q && q.answer < 50 && cells.find((c) => c.answer === q.answer && !c.block);
+        if (G.next === 50) break;
+        const cell = cells.find((c) => c.answer === G.next && !c.block);
         if (!cell) break;
-        answerCell(cell, q);
+        answerCell(cell);
         advance(1);
         G.playing = true;
       }
@@ -1299,7 +1196,8 @@
   function after(sec, fn, owner) {
     app.timers.push({ at: app.now + sec, fn, owner: owner || null });
   }
-  function step(dt) {
+  function step(dt, elapsed = dt) {
+    const playingAtFrameStart = app.scene === gameSc && game?.playing;
     app.now += dt;
     if (app.timers.length) {
       const list = app.timers;
@@ -1313,7 +1211,7 @@
     }
     if (!app.scene) return;
     app.scene.root.update(dt);
-    for (const u of app.scene.updaters) u(dt);
+    for (const u of app.scene.updaters) u(app.scene === gameSc ? (playingAtFrameStart ? elapsed : 0) : dt);
     updateStatus();
   }
   function advance(sec) {
@@ -1444,7 +1342,7 @@
     let s = "场景: " + (app.scene ? app.scene.name : "-");
     if (app.scene === gameSc && game) {
       s += " · 状态: " + (game.phase === "play" ? "进行中" : game.phase === "ready" ? "倒计时" : game.phase === "over" ? (game.starShown ? "新星" : "结束") : "等待");
-      s += " · 用时: " + game.time.toFixed(2) + "s";
+      s += " · 用时: " + (centiseconds(game.time) / 100).toFixed(2) + "s";
     }
     if (app.scene === rankSc) s += " · 本地榜 " + Math.min(19, app.rank.length) + " 条";
     s += " · 缩放: " + S + "x";
@@ -1575,10 +1473,11 @@
   if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(wrap);
 
   let last = performance.now();
+  document.addEventListener("visibilitychange", () => { last = performance.now(); });
   function frame(now) {
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
-    step(dt);
+    if (!document.hidden) step(Math.min(0.05, elapsed), elapsed);
     if (app.scene && (app.dirty || hasActive(app.scene.root))) render();
     requestAnimationFrame(frame);
   }
