@@ -50,6 +50,7 @@ export default {
           SELECT id AS recordId, player_name AS playerName, time_seconds AS timeSeconds, recorded_at AS recordedAt
           FROM one_to_fifty_scores
           WHERE player_name = ?
+          ${url.searchParams.get("period") === "today" ? "AND " + todayWindow : ""}
           ORDER BY recorded_at DESC, id DESC
           LIMIT 100
         `).bind(name).all();

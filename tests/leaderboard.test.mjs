@@ -94,3 +94,25 @@ test('personal history matches exact nickname independently of the top 50', asyn
     db.close();
   }
 });
+
+test('today by nickname uses Beijing boundaries and excludes other players', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(schema);
+    const insert = db.prepare('INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds, recorded_at) VALUES (?, ?, ?, ?)');
+    insert.run('one-client', '小明', 9, '2026-12-07 15:59:59');
+    insert.run('one-client', '小明', 10, '2026-12-07 16:00:00');
+    insert.run('one-client', '小明', 11, '2026-12-08 15:59:59');
+    insert.run('one-client', '小明', 12, '2026-12-08 16:00:00');
+    insert.run('another-client', '小红', 13, '2026-12-08 15:59:59');
+    const env = { DB: { prepare: sql => ({
+      bind: (...args) => ({ all: async () => ({ results: db.prepare(sql.replaceAll("'now'", "'2026-12-08 02:00:00'")).all(...args) }) })
+    }) } };
+    const url = 'https://example.com/api/scores/by-name?period=today&name=' + encodeURIComponent('小明');
+    const response = await worker.fetch(new Request(url), env);
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).entries.map(row => row.timeSeconds), [11, 10]);
+  } finally {
+    db.close();
+  }
+});

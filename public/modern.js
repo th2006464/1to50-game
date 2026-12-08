@@ -1087,13 +1087,12 @@
       rankStatus.textContent = "加载中…";
     }
     const name = currentNickname();
-    const mine = period === "mine";
+    const mine = period === "today";
     let personalFetchFailed = false;
     try {
       let data = { entries: [] };
       if (!mine || name) {
-        const suffix = period === "today" ? "?period=today" : "";
-        const url = mine ? "/api/scores/by-name?name=" + encodeURIComponent(name) : "/api/leaderboard" + suffix;
+        const url = mine ? "/api/scores/by-name?period=today&name=" + encodeURIComponent(name) : "/api/leaderboard";
         try {
           const response = await fetch(url, { signal: request.signal });
           if (!response.ok) throw new Error("Scores unavailable");
@@ -1108,7 +1107,10 @@
       if (request.signal.aborted) return;
       if (mine) {
         const remoteIds = new Set(data.entries.map((entry) => entry.recordId));
-        const local = readHistory().filter((entry) => !remoteIds.has(entry.recordId));
+        const today = beijingDay(new Date());
+        const local = readHistory().filter((entry) =>
+          beijingDay(comparableDate(entry.recordedAt)) === today && !remoteIds.has(entry.recordId)
+        );
         data.entries = [...data.entries, ...local]
           .sort((a, b) => comparableDate(b.recordedAt) - comparableDate(a.recordedAt));
       }
@@ -1123,9 +1125,9 @@
       rankToday.hidden = !data.today;
       rankStatus.hidden = !mine && data.entries.length > 0;
       rankStatus.textContent = mine
-        ? (!name ? "输入昵称即可查询历史成绩" : personalFetchFailed ? "暂时无法查询，显示本机记录" : "按昵称匹配「" + name + "」的成绩，并显示本机记录")
-        : period === "today" ? "今天暂无成绩" : "暂无成绩";
-      if (mine && name && !data.entries.length && !personalFetchFailed) rankStatus.textContent = "该昵称暂无成绩";
+        ? (!name ? "输入昵称即可查询今天的成绩" : personalFetchFailed ? "暂时无法查询，显示今天的本机记录" : "今天「" + name + "」的成绩与本机记录（北京时间）")
+        : "暂无成绩";
+      if (mine && name && !data.entries.length && !personalFetchFailed) rankStatus.textContent = "今天暂无个人成绩";
       if (mine && !name) showNamePrompt();
       for (const entry of data.entries) {
         const row = document.createElement("li");
@@ -1168,6 +1170,11 @@
   function comparableDate(value) {
     const raw = String(value ?? "");
     return new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(" ", "T") + "Z" : raw);
+  }
+
+  function beijingDay(date) {
+    if (!Number.isFinite(date.valueOf())) return "";
+    return new Date(date.valueOf() + 8 * 3600_000).toISOString().slice(0, 10);
   }
 
   function readHistory() {
@@ -1259,7 +1266,7 @@
     loadLeaderboard(rankPeriod);
     const name = currentNickname();
     if (round && !name) {
-      scoreStatus.textContent = "填写昵称后上榜，本局已保存到我的成绩";
+      scoreStatus.textContent = "填写昵称后上榜，本局已保存到「今天」";
       showNamePrompt();
     } else if (round) {
       uploadRound(round, name).then((uploaded) => {
@@ -1296,7 +1303,7 @@
         nameForm.hidden = true;
         editName.setAttribute("aria-expanded", "false");
       } else nameStatus.textContent = "昵称已保存";
-      if (rankPeriod === "mine") loadLeaderboard("mine", !wasPrompt);
+      if (rankPeriod === "today") loadLeaderboard("today", !wasPrompt);
       return;
     }
     nameStatus.textContent = "更新本局成绩…";
