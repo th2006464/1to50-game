@@ -59,6 +59,7 @@
   let S = 1;                       // 设备像素 / 逻辑像素
   let rasters = new Map();
 
+  const GAME_HEADER_HEIGHT = 52;
   const viewport = { x: 0, y: 0, extraHeight: 0 };
 
   function resize() {
@@ -78,9 +79,11 @@
     viewport.x = (left + (safeWidth - W * scale) / 2) * pixelWidth / width;
     viewport.y = top * pixelHeight / height;
     viewport.extraHeight = Math.max(0, safeHeight / scale - H);
-    gameActions.style.setProperty("--actions-left", (left + (safeWidth - W * scale) / 2 + 5 * scale) + "px");
-    gameActions.style.setProperty("--actions-right", (width - left - (safeWidth + W * scale) / 2 + 5 * scale) + "px");
-    gameActions.style.setProperty("--actions-top", (top + 58 * scale - 22) + "px");
+    const sideInset = 12 * scale;
+    gameActions.style.setProperty("--actions-left", (left + (safeWidth - W * scale) / 2 + sideInset) + "px");
+    gameActions.style.setProperty("--actions-right", (width - left - (safeWidth + W * scale) / 2 + sideInset) + "px");
+    const headerCenter = GAME_HEADER_HEIGHT * scale / 2;
+    gameActions.style.setProperty("--actions-top", (top + Math.max(0, headerCenter - 22)) + "px");
     if (next !== S) {
       S = next;
       rasters = new Map();
@@ -749,11 +752,9 @@
   function buildGame() {
     const sc = newScene("game");
     const L0 = sc.layer(), L1 = sc.layer(), L2 = sc.layer();
-    const header = L0.add(sprite(0, 0, W, 52, "game-header", paintGameHeader));
-    header.setScaleCenter(0, 0);
-    header.setScale(1, 0.67);
-    L0.add(sprite(5, 81, 48, 24, "lbl-next", (g, env) => paintSmallLabel(g, env, 48, 24, "目标", 34), 6));
-    L0.add(sprite(234, 81, 80, 24, "lbl-time", (g, env) => paintSmallLabel(g, env, 80, 24, "用时", 36), 6));
+    L0.add(sprite(0, 0, W, GAME_HEADER_HEIGHT, "game-header", paintGameHeader));
+    L0.add(sprite(5, 66, 48, 24, "lbl-next", (g, env) => paintSmallLabel(g, env, 48, 24, "目标", 34), 6));
+    L0.add(sprite(234, 66, 80, 24, "lbl-time", (g, env) => paintSmallLabel(g, env, 80, 24, "用时", 36), 6));
     const dim = screenShade();
     dim.alpha = 0.5;
     dim.visible = false;
@@ -773,7 +774,7 @@
       board.setPosition(0, extraHeight * 0.55);
       L2.setPosition(0, extraHeight * 0.55);
     };
-    const timer = makeTimer(L0, 184, 106);
+    const timer = makeTimer(L0, 184, 91);
     const targetDisplay = L0.add(new Node(66, 42, (g) => {
       g.fillStyle = "#baf6e8";
       g.font = "bold 29px " + SANS;
@@ -781,7 +782,7 @@
       g.textBaseline = "middle";
       g.fillText(String(G.next), 0, 21);
     }));
-    targetDisplay.setPosition(14, 105);
+    targetDisplay.setPosition(14, 90);
     const countdownClock = L2.add(new Node(0, 0, null));
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
