@@ -333,3 +333,5 @@ body {
 #rank-list li > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 #rank-list .rank-date { font-size: 11px; color: #9ebfc2; font-weight: 400; }
 #rank-list li { align-items: center; padding: 4px 0; }
+
+.set-row a { color: #6de2ff; }

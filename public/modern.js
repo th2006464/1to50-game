@@ -1,6 +1,14 @@
 // Isolated game preview. High scores come from the production leaderboard API.
 "use strict";
 (() => {
+  const uiPreference = "1to50.ui";
+  if (new URLSearchParams(location.search).get("ui") === "modern") {
+    localStorage.setItem(uiPreference, "modern");
+    history.replaceState(null, "", "/");
+  } else if (localStorage.getItem(uiPreference) === "classic") {
+    location.replace("/classic/");
+    return;
+  }
   const W = 320, H = 480;
 
   // ================================================================ 文字(系统字体)
@@ -385,8 +393,7 @@
   // ---- 主菜单按钮 ----
   const LABEL_POS = {
     "开始游戏": { icon: 10, tx: 25, base: 25, size: 21, dx: 2 },
-    "音效：开": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
-    "音效：关": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
+    "设置": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
     "排行榜": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
   };
   const LABEL = {
@@ -802,17 +809,7 @@
     const base = sc.layer(), top = sc.layer();
     const start = labelButton(base, sc, "btn-start", 177, 246, 123, 36, "开始游戏", () => go.game());
     const high = labelButton(base, sc, "btn-high", 70, 331, 188, 36, "排行榜", () => go.rank());
-    const sound = button(base, sc, "btn-sound", 154, 282, 146, 36, [
-      (g, env) => paintLabel(g, env, 146, 36, "音效：开", LABEL.normal),
-      (g, env) => paintLabel(g, env, 146, 36, "音效：开", LABEL.pressed),
-      (g, env) => paintLabel(g, env, 146, 36, "音效：关", LABEL.normal),
-      (g, env) => paintLabel(g, env, 146, 36, "音效：关", LABEL.pressed)
-    ], () => {
-      app.sound = !app.sound;
-      if (app.sound) { unlockAudio(); playSound("tap"); }
-    }, 10);
-    sound.base = () => (app.sound ? 0 : 2);
-    sound.release();
+    const settings = labelButton(base, sc, "btn-settings", 173, 282, 127, 36, "设置", () => settingsDialog.showModal());
     // LED 标题: 6 帧循环动画
     const title = tiled(50, 110, 219, 81, "title", TITLE_DUR.map((_, f) => (g, env) => paintTitle(g, env, f)), 6);
     top.add(title);
@@ -834,7 +831,7 @@
         a.n.addShapeModifier(new SequenceMod([new DelayMod(delay), new MoveMod(0.3, fx, tx, fy, ty)]));
       };
       fly(start, 0.3, 366, 246, 177, 246);
-      fly(sound, 0.4, 326, 282, 154, 282);
+      fly(settings, 0.4, 326, 282, 173, 282);
       fly(high, 0.6, 335, 331, 70, 331);
     };
     return sc;
@@ -969,6 +966,7 @@
         timer.setTimer(G.time);
         const newStar = starCount(G.time) > (app.best === null ? 0 : starCount(app.best));
         app.best = Math.min(G.time, app.best ?? Infinity);
+        localStorage.setItem("1to50.best", String(app.best));
         if (newStar) { over.addShapeModifier(new SequenceMod([new DelayMod(3)], showStarBox)); return; }
         over.addShapeModifier(new SequenceMod([new DelayMod(3)], gameOverMessageBox));
         return;
@@ -1004,6 +1002,7 @@
         else {
           cell.miss();
           playSound("miss");
+          if (app.vibration) navigator.vibrate?.(80);
         }
         return;
       }
@@ -1021,7 +1020,7 @@
   }
 
   // ================================================================ 导演:定时器 / 转场 / 主循环
-  const app = { scene: null, now: 0, timers: [], busy: false, dirty: true, best: null, sound: true };
+  const app = { scene: null, now: 0, timers: [], busy: false, dirty: true, best: Number(localStorage.getItem("1to50.best")) || null, sound: localStorage.getItem("1to50.sound") !== "0", vibration: localStorage.getItem("1to50.vibration") !== "0" };
 
   // after(秒, 回调, 所属场景): 带所属场景的定时器只在该场景是当前场景且不在转场中时触发
   function after(sec, fn, owner) {
@@ -1126,7 +1125,7 @@
   let pressed = null;
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (app.busy || dialog.open || rankDialog.open || !app.scene) return;
+    if (app.busy || dialog.open || rankDialog.open || settingsDialog.open || !app.scene) return;
     const p = toStage(e), sc = app.scene;
     for (let i = sc.areas.length - 1; i >= 0; i--) {
       const a = sc.areas[i];
@@ -1217,17 +1216,77 @@
   }
   rankDialog.addEventListener("close", () => rankRequest?.abort());
 
-  let onResultClose = null;
+  const settingsDialog = document.getElementById("u50t-settings");
+  const soundToggle = document.getElementById("u50t-sound");
+  const vibrationToggle = document.getElementById("u50t-vibration");
+  soundToggle.checked = app.sound;
+  vibrationToggle.checked = app.vibration;
+  soundToggle.addEventListener("change", () => {
+    app.sound = soundToggle.checked;
+    localStorage.setItem("1to50.sound", app.sound ? "1" : "0");
+    if (app.sound) {
+      unlockAudio();
+      playSound("tap");
+    }
+  });
+  vibrationToggle.addEventListener("change", () => {
+    app.vibration = vibrationToggle.checked;
+    localStorage.setItem("1to50.vibration", app.vibration ? "1" : "0");
+  });
+  document.getElementById("u50t-switch-classic").addEventListener("click", () => {
+    localStorage.setItem(uiPreference, "classic");
+  });
+
+  const playerName = document.getElementById("u50t-player-name");
+  const scoreSubmit = document.getElementById("u50t-score-submit");
+  const scoreStatus = document.getElementById("u50t-score-status");
+  let result = null;
   function openDialog({ title, score, onClose }) {
     document.getElementById("u50t-dlg-title").textContent = title;
     document.getElementById("u50t-dlg-score").textContent = score;
-    onResultClose = onClose;
+    result = { time: game.time, onClose };
+    playerName.value = localStorage.getItem("1to50.name") || "";
+    scoreStatus.textContent = "";
+    scoreSubmit.disabled = false;
     dialog.showModal();
   }
   dialog.addEventListener("close", () => {
-    const callback = onResultClose;
-    onResultClose = null;
-    callback?.();
+    const closed = result;
+    result = null;
+    closed?.onClose();
+  });
+  playerName.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    scoreSubmit.click();
+  });
+  scoreSubmit.addEventListener("click", async () => {
+    const current = result;
+    if (!current || scoreSubmit.disabled) return;
+    scoreSubmit.disabled = true;
+    scoreStatus.textContent = "提交中…";
+    try {
+      let clientId = localStorage.getItem("1to50.clientId");
+      if (!clientId) {
+        clientId = window.crypto.randomUUID();
+        localStorage.setItem("1to50.clientId", clientId);
+      }
+      const name = playerName.value.trim() || "匿名玩家";
+      localStorage.setItem("1to50.name", name);
+      const response = await fetch("/api/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId, playerName: name, timeSeconds: current.time })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error("Score submission failed");
+      if (result === current) scoreStatus.textContent = "世界排名 #" + data.rank;
+    } catch {
+      if (result === current) {
+        scoreStatus.textContent = "提交失败，请重试";
+        scoreSubmit.disabled = false;
+      }
+    }
   });
 
   function boot() {
@@ -1256,5 +1315,7 @@
 
   boot();
   requestAnimationFrame(frame);
-
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("/service-worker.js").catch(() => {});
+  }
 })();

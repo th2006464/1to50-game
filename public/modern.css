@@ -162,3 +162,25 @@ html, body {
 }
 .u50t-game-actions button:active span { background: #28545a; }
 .u50t-game-actions button:focus-visible { outline: 2px solid #baf6e8; border-radius: 12px; }
+
+.u50t-settings label,
+.u50t-settings-interface {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.u50t-settings-interface { justify-content: space-between; }
+.u50t-settings-interface a, .set-row a { color: #6de2ff; }
+#u50t-score-entry { display: grid; gap: 8px; }
+#u50t-score-entry input, #u50t-score-entry button {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid #4e747b;
+  border-radius: 8px;
+  background: #142c33;
+  color: inherit;
+  font: inherit;
+}
+#u50t-score-status { margin: 0; font-size: 14px; }
