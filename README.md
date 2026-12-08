@@ -1,66 +1,75 @@
-# 1to50-game
+# 1to50
 
-经典反应小游戏 **1to50** 的 HTML5 复刻版,Cloudflare Workers 部署,PWA 可安装,带 D1 世界排行榜。
+1to50 是一款数字反应游戏。在 5×5 棋盘上按顺序找到 1 到 50，用时越短越好。网页由 Cloudflare Workers 托管，排行榜使用 D1。
 
-> 玩法逻辑通过逆向原 Android 版 `com.westriversw.b1to50` v3.9 (APK) 还原,
-> 逆向过程与证据见 [REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md)。
+[在线游玩](https://1to50.game.foxtang.com) · [经典界面](https://1to50.game.foxtang.com/classic/) · [Android 原版分析记录](REVERSE-ENGINEERING.md)
 
-**在线玩:** https://1to50.game.foxtang.com
+## 产品基线
 
-## 玩法
+| 项目 | 版本 |
+| --- | --- |
+| 基线日期 | 2026 年 12 月 8 日 |
+| Git 标签 | `product-baseline-2026-12-08` |
+| 已发布提交 | `f408f012831c41afc204726af11e6039dd3a150a` |
+| Cloudflare Worker 版本 | `cb2795dd-69bc-49ad-9b4d-f7e8e9badfba` |
 
-- 5×5 棋盘上初始随机铺满 **1–25**
-- 按 **1 → 50** 的顺序点击数字
-- 每答对一格,该格会翻转成 **26–50** 中的新数字,一直点到 50
-- 答错会闪红并震动(移动端)
-- 计时向上,越快越好;通关自动上榜,可查看世界排名
+标签固定已部署的产品代码。后续 README 更新随 `main` 演进，基线标签保持不变。
 
-## 架构
+## 游戏与排行榜
 
-```
-├── public/              # 静态前端(Workers Assets 托管)
-│   ├── index.html / style.css / game.js
-│   ├── manifest.webmanifest + service-worker.js   # PWA
-│   └── icons/
-├── src/index.js         # Worker:/api/score 提交成绩、/api/leaderboard 排行榜
-├── migrations/          # D1 表结构(one_to_fifty_scores)
-└── wrangler.jsonc       # Cloudflare 配置(自定义域名 1to50.game.foxtang.com)
-```
+- 开局按「3 → 2 → 1 → Go」倒计时，随后开始计时。棋盘先随机排列 1–25，答对后陆续补入 26–50。点完 50 即通关。
+- 默认界面按手机可视区域布局，棋盘保持方格。点阵标题两侧可返回首页或重新开始。首页设置可切换音效、震动与界面，浏览器会记住选择。
+- 打破本机个人最佳时，结算直接显示「新纪录！」。通关后自动使用本机缓存的昵称提交成绩，首次默认使用「匿名玩家」。
+- 结算直接打开排行榜。右上角可再来一局，榜单底部可修改昵称、更新本局成绩或返回首页。同一局重复提交只更新昵称，保持原用时和记录时间。
+- 排行榜默认显示用时最快的前 50 条，也可切换到「今天」。日期和每日统计采用北京时间。今日局数和累计用时涵盖当天所有已提交成绩，包括前 50 名之外的成绩。
 
-排行榜对应原版的 `RankWorldLayer`(云端),本地最佳对应 `RankLocalLayer`(localStorage)。
+经典界面可从首页的设置进入，也可以在经典界面的设置中切回新版。两种界面共用排行榜和本机昵称，经典版保留自己的结算流程。
+
+## 项目结构
+
+| 位置 | 用途 |
+| --- | --- |
+| `public/index.html`、`public/modern.js`、`public/modern.css` | 默认界面、Canvas 棋盘、游戏流程和排行榜 |
+| `public/classic/index.html`、`public/game.js`、`public/style.css` | 经典界面 |
+| `public/service-worker.js`、`public/manifest.webmanifest` | PWA 安装和静态资源缓存 |
+| `src/index.js` | Worker 的静态资源入口、健康检查和排行榜 API |
+| `migrations/` | 成绩表及索引的 D1 迁移 |
+| `tests/leaderboard.test.mjs` | 今日边界、前 50 名和同局重试的回归测试 |
+| `wrangler.jsonc` | Worker、静态资源、自定义域名和 D1 绑定 |
+
+Worker 提供 `GET /api/health`、`GET /api/leaderboard`、`GET /api/leaderboard?period=today` 和 `POST /api/score`。新版提交使用设备标识和单局标识去重。排行榜和提交接口始终走网络。
 
 ## 本地开发
 
+使用 Node.js 22.13 或更新版本。测试使用 Node 自带的 SQLite 模块。
+
 ```bash
-npm install
-npx wrangler dev      # http://localhost:8787,本地含 D1 模拟
+npm ci
+npx wrangler d1 migrations apply game-data --local
+npm run dev
 ```
 
-## 部署
-
-使用与其他游戏共用的 D1 数据库 `game-data`，本游戏使用独立的成绩表和迁移记录表。
+默认访问 [http://localhost:8787](http://localhost:8787)。本地开发使用本地 D1 数据。
 
 ```bash
+node --test tests/leaderboard.test.mjs
+npm run deploy -- --dry-run
+```
+
+## 发布与回退
+
+- `main` 维护可部署版本。新功能或实验从 `main` 建独立分支，验证后再合并。历史 UI 预览保留在 `ui-test-page`。
+- 发布前跑测试与打包预检查，回归开局、重开、通关上榜、昵称更新、排行榜筛选和界面切换。涉及移动布局、手势或音效时，在 iPhone Safari 上复查。
+- 正式环境共用 D1 数据库 `game-data`。本游戏使用 `one_to_fifty_scores` 成绩表和 `one_to_fifty_migrations` 迁移记录表。有待发布的迁移时，先应用迁移再部署 Worker。
+
+```bash
+npx wrangler d1 migrations list game-data --remote
 npx wrangler d1 migrations apply game-data --remote
-npx wrangler deploy
+npm run deploy
 ```
 
-## 与原版的一致性
+部署后记录 Git 提交和 Worker 版本，并检查首页、经典界面和排行榜接口。发布需要固定的新基线时，给实际部署的提交创建新的附注标签。回退 Worker 前，确认旧代码与当前数据库结构兼容。Worker 回退与 D1 数据变更是独立操作。
 
-| 机制 | 原版(反编译确认) | 本复刻 |
-|------|------------------|--------|
-| 棋盘 | 5×5,初始不重复 1–25 | ✅ |
-| 补数 | 答对后补 26–50 未用数,一局 25格×2轮=50 | ✅ |
-| 目标队列 | 初始 5 个,答一补一 | ✅ |
-| 答错 | Miss 闪烁 + 震动 80ms | ✅ |
-| 计时 | 秒.百分秒,向上 | ✅ |
-| 开局 | 3-2-1-GO 倒计时 | ✅ |
-| 结算 | 3s 后弹框,破纪录星星 | ✅(阈值系推断) |
-| 排行榜 | 本地 + 世界(Facebook) | ✅ 本地 + D1 世界 |
+## 实现说明
 
-不复刻的内容(有意为之):原版美术/音效资源(版权)、广告 SDK、Facebook 登录。
-
-## 许可
-
-本复刻为独立实现,代码以 MIT 许可发布;不包含原作任何资源。
-"1to50" 原作版权归其作者所有,本项目仅供学习研究。
+Android v3.9 的静态分析记录见 [REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md)。默认界面由网页绘制，提示音通过 Web Audio 合成。经典界面仍有历史音频文件，项目中的代码和素材应按各自的权利归属使用。
