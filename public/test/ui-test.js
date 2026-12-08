@@ -1010,6 +1010,8 @@
     const cells = [];
     for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(makeCell(L0, 38 + 61 * c, 180 + 61 * r));
     const timer = makeTimer(L0, 150, 132);
+    const questionLayer = L0.add(new Node(0, 0, null));
+    const countdownClock = L2.add(new Node(0, 0, null));
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
     L2.add(goSpr); L2.add(over); L2.add(boxNode);
@@ -1025,10 +1027,10 @@
       let q = G.pool.find((n) => !n.inUse);
       if (!q) {
         if (G.pool.length >= 15) return;
-        q = newQuestion(L0);
+        q = newQuestion(questionLayer);
         G.pool.push(q);
       }
-      L0.remove(q.node); L0.add(q.node);       // 新节点画在最上层
+      questionLayer.remove(q.node); questionLayer.add(q.node);       // 新节点画在最上层
       q.node.visible = true; q.del = false; q.answered = false; q.pos = 0; q.answer = 0;
       q.x1 = q.y1 = q.x10 = q.y10 = 0;
       q.inUse = true;
@@ -1040,6 +1042,8 @@
 
     // InitData(): 每局开始时的复位
     sc.initData = () => {
+      countdownClock.clearShapeModifiers();
+      questionLayer.visible = false;
       for (const s of ready) { s.visible = false; s.clearShapeModifiers(); s.alpha = 1; }
       goSpr.visible = false; goSpr.clearShapeModifiers(); goSpr.alpha = 1; goSpr.setPosition(111, 204);
       over.visible = false; over.clearShapeModifiers(); over.alpha = 1;
@@ -1056,8 +1060,10 @@
     };
 
     // Ready(): 3-2-1-go 倒计时, 每次进入游戏场景都会走一遍
-    const start = () => { dim.visible = false; G.playing = true; G.phase = "play"; app.dirty = true; };
-    const show = (s) => { s.clearShapeModifiers(); s.alpha = 0; s.visible = true; s.addShapeModifier(new AlphaMod(0.4, 0, 1)); };
+    const start = () => { questionLayer.visible = true; dim.visible = false; G.playing = true; G.phase = "play"; app.dirty = true; };
+    const show = (s) => {
+      for (const digit of ready) digit.visible = false;
+      s.clearShapeModifiers(); s.alpha = 0; s.visible = true; s.addShapeModifier(new AlphaMod(0.4, 0, 1)); };
     const drawStart = () => {
       ready[0].visible = false;
       goSpr.clearShapeModifiers(); goSpr.alpha = 0; goSpr.visible = true;
@@ -1067,11 +1073,11 @@
     };
     sc.ready = () => {
       G.phase = "ready";
-      ready[2].clearShapeModifiers();
-      ready[2].addShapeModifier(new SequenceMod([new DelayMod(1), new DelayMod(1), new DelayMod(1), new DelayMod(1), new DelayMod(1)], start, (i) => {
+      countdownClock.clearShapeModifiers();
+      countdownClock.addShapeModifier(new SequenceMod([new DelayMod(1), new DelayMod(1), new DelayMod(1), new DelayMod(1), new DelayMod(1)], start, (i) => {
         if (i === 1) show(ready[2]);
-        else if (i === 2) { ready[2].visible = false; show(ready[1]); }
-        else if (i === 3) { ready[1].visible = false; show(ready[0]); }
+        else if (i === 2) show(ready[1]);
+        else if (i === 3) show(ready[0]);
         else if (i === 4) drawStart();
       }));
       app.dirty = true;
@@ -1149,6 +1155,8 @@
     });
     // 调试用: 跳过倒计时直接进入进行中状态; hits = 预先答对的题数
     sc.skipCountdown = (t, hits) => {
+      countdownClock.clearShapeModifiers();
+      questionLayer.visible = true;
       G.entered = true;
       for (const s of ready) { s.visible = false; s.clearShapeModifiers(); }
       goSpr.visible = false; goSpr.clearShapeModifiers();
