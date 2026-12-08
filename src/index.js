@@ -48,18 +48,24 @@ export default {
         const body = await request.json().catch(() => null);
         if (!body || !validId(body.clientId))
           return json({ ok: false, error: 'invalid clientId' }, { status: 400 });
+        const roundId = body.roundId ?? null;
+        if (roundId !== null && !validId(roundId))
+          return json({ ok: false, error: 'invalid roundId' }, { status: 400 });
         const t = Number(body.timeSeconds);
         if (!Number.isFinite(t) || t < 1 || t > 3600)
           return json({ ok: false, error: 'invalid timeSeconds' }, { status: 400 });
 
-        await env.DB.prepare(`
-          INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds) VALUES (?, ?, ?)
-        `).bind(body.clientId, cleanName(body.playerName), t).run();
+        const score = await env.DB.prepare(`
+          INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds, round_id)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT (client_id, round_id) DO UPDATE SET player_name = excluded.player_name
+          RETURNING id AS recordId, time_seconds AS timeSeconds
+        `).bind(body.clientId, cleanName(body.playerName), t, roundId).first();
 
         const { count } = await env.DB.prepare(`
           SELECT COUNT(*) AS count FROM one_to_fifty_scores WHERE time_seconds < ?
-        `).bind(t).first();
-        return json({ ok: true, rank: count + 1 });
+        `).bind(score.timeSeconds).first();
+        return json({ ok: true, rank: count + 1, recordId: score.recordId });
       }
 
       // 其余请求回落到 public/ 静态资源

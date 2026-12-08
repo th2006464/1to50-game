@@ -854,11 +854,11 @@
           app.best = G.time;
           localStorage.setItem("1to50.best", String(app.best));
         }
-        openDialog({
+        openLeaderboard({
           title: isRecord ? "新纪录！" : "通关完成",
-          score: G.time.toFixed(2) + " s",
+          time: G.time,
           isRecord,
-          onClose: () => go.menu(),
+          roundId: crypto.randomUUID(),
         });
         return;
       }
@@ -975,10 +975,7 @@
       gameSc.initData();
       gameSc.ready();
     },
-    rank() {
-      rankDialog.showModal();
-      loadLeaderboard("all");
-    }
+    rank() { openLeaderboard(); }
   };
 
   for (const [id, action] of [["u50t-back", go.menu], ["u50t-restart", go.restart]]) {
@@ -1019,7 +1016,7 @@
   let pressed = null;
   canvas.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (app.busy || dialog.open || rankDialog.open || settingsDialog.open || !app.scene) return;
+    if (app.busy || rankDialog.open || settingsDialog.open || !app.scene) return;
     const p = toStage(e), sc = app.scene;
     for (let i = sc.areas.length - 1; i >= 0; i--) {
       const a = sc.areas[i];
@@ -1047,31 +1044,45 @@
     pressed.release(); pressed = null; app.dirty = true;
   });
 
-  // ---- 系统对话框替身 ----
-  const dialog = document.getElementById("u50t-dialog");
+  // ---- 排行榜与本局成绩 ----
   const rankDialog = document.getElementById("u50t-rank");
   const rankStatus = document.getElementById("u50t-rank-status");
   const rankToday = document.getElementById("u50t-rank-today");
   const rankList = document.getElementById("u50t-rank-list");
+  const rankScroll = rankDialog.querySelector(".u50t-rank-scroll");
+  const resultPanel = document.getElementById("u50t-result");
+  const resultTitle = document.getElementById("u50t-result-title");
+  const resultTime = document.getElementById("u50t-result-time");
+  const scoreStatus = document.getElementById("u50t-score-status");
+  const editName = document.getElementById("u50t-edit-name");
+  const nameForm = document.getElementById("u50t-name-form");
+  const playerName = document.getElementById("u50t-player-name");
+  const saveName = document.getElementById("u50t-save-name");
+  const nameStatus = document.getElementById("u50t-name-status");
   const rankFilters = rankDialog.querySelectorAll("[data-period]");
   const dateFormat = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   });
   let rankRequest;
+  let rankPeriod = "all";
+  let result = null;
 
-  async function loadLeaderboard(period) {
+  async function loadLeaderboard(period, keepPosition = false) {
+    rankPeriod = period;
     rankRequest?.abort();
     const request = new AbortController();
     rankRequest = request;
     for (const button of rankFilters) {
       button.setAttribute("aria-pressed", String(button.dataset.period === period));
     }
-    rankToday.hidden = true;
-    rankList.replaceChildren();
-    rankList.scrollTop = 0;
-    rankStatus.hidden = false;
-    rankStatus.textContent = "加载中…";
+    if (!keepPosition) {
+      rankToday.hidden = true;
+      rankList.replaceChildren();
+      rankScroll.scrollTop = 0;
+      rankStatus.hidden = false;
+      rankStatus.textContent = "加载中…";
+    }
     try {
       const query = period === "today" ? "?period=today" : "";
       const response = await fetch("/api/leaderboard" + query, { signal: request.signal });
@@ -1079,6 +1090,8 @@
       const data = await response.json();
       if (request.signal.aborted) return;
       if (!data.ok || !Array.isArray(data.entries)) throw new Error("Invalid leaderboard");
+      const scrollTop = rankScroll.scrollTop;
+      rankList.replaceChildren();
       if (data.today) {
         const seconds = Math.round(data.today.totalSeconds);
         const duration = Math.floor(seconds / 3600) + " 小时 " + Math.floor(seconds / 60) % 60 + " 分 " + seconds % 60 + " 秒";
@@ -1089,6 +1102,7 @@
       rankStatus.textContent = period === "today" ? "今天暂无成绩" : "暂无成绩";
       for (const entry of data.entries) {
         const row = document.createElement("li");
+        if (result?.recordId === entry.recordId) row.classList.add("u50t-rank-own");
         const body = document.createElement("div");
         const player = document.createElement("div");
         const date = document.createElement("time");
@@ -1108,15 +1122,128 @@
         row.append(body);
         rankList.append(row);
       }
+      if (keepPosition) rankScroll.scrollTop = scrollTop;
     } catch {
-      if (!request.signal.aborted) rankStatus.textContent = "排行榜加载失败，请稍后重试";
+      if (!request.signal.aborted) {
+        rankStatus.hidden = false;
+        rankStatus.textContent = "排行榜加载失败，请稍后重试";
+      }
     }
   }
 
   for (const button of rankFilters) {
     button.addEventListener("click", () => loadLeaderboard(button.dataset.period));
   }
-  rankDialog.addEventListener("close", () => rankRequest?.abort());
+  function currentNickname() {
+    return localStorage.getItem("1to50.name")?.trim() || "匿名玩家";
+  }
+
+  async function uploadRound(round, name) {
+    round.uploading = true;
+    saveName.disabled = true;
+    scoreStatus.textContent = "成绩提交中…";
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 10000);
+    try {
+      let clientId = localStorage.getItem("1to50.clientId");
+      if (!clientId) {
+        clientId = crypto.randomUUID();
+        localStorage.setItem("1to50.clientId", clientId);
+      }
+      const response = await fetch("/api/score", {
+        method: "POST",
+        signal: request.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId, roundId: round.roundId, playerName: name, timeSeconds: round.time }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error("Score submission failed");
+      round.recordId = data.recordId;
+      if (result === round) scoreStatus.textContent = `${name} · 世界排名 #${data.rank}`;
+      return true;
+    } catch {
+      if (result === round) scoreStatus.textContent = "上传失败，可在榜单底部保存昵称后重试";
+      return false;
+    } finally {
+      clearTimeout(timeout);
+      round.uploading = false;
+      if (result === round) saveName.disabled = false;
+    }
+  }
+
+  function openLeaderboard(round = null) {
+    result = round;
+    rankPeriod = "all";
+    resultPanel.hidden = !round;
+    if (round) {
+      resultTitle.textContent = round.title;
+      resultTitle.classList.toggle("u50t-record", round.isRecord);
+      resultTime.textContent = round.time.toFixed(2) + " s";
+    }
+    scoreStatus.textContent = "";
+    nameStatus.textContent = "";
+    rankStatus.textContent = "加载中…";
+    rankStatus.hidden = false;
+    rankToday.hidden = true;
+    rankList.replaceChildren();
+    rankScroll.scrollTop = 0;
+    nameForm.hidden = true;
+    editName.setAttribute("aria-expanded", "false");
+    saveName.disabled = false;
+    for (const button of rankFilters) button.setAttribute("aria-pressed", String(button.dataset.period === "all"));
+    rankDialog.showModal();
+    loadLeaderboard(rankPeriod);
+    if (round) {
+      uploadRound(round, currentNickname()).then((uploaded) => {
+        if (uploaded && result === round && rankDialog.open) loadLeaderboard(rankPeriod, true);
+      });
+    }
+  }
+
+  editName.addEventListener("click", () => {
+    nameForm.hidden = !nameForm.hidden;
+    editName.setAttribute("aria-expanded", String(!nameForm.hidden));
+    if (!nameForm.hidden) {
+      playerName.value = currentNickname();
+      nameStatus.textContent = "";
+      playerName.focus();
+      playerName.select();
+    }
+  });
+
+  nameForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const round = result;
+    if (round?.uploading) return;
+    const name = playerName.value.trim().slice(0, 16) || "匿名玩家";
+    localStorage.setItem("1to50.name", name);
+    if (!round) {
+      nameStatus.textContent = "已保存，下一局将使用「" + name + "」";
+      return;
+    }
+    nameStatus.textContent = "更新本局成绩…";
+    const uploaded = await uploadRound(round, name);
+    if (result !== round) return;
+    nameStatus.textContent = uploaded ? "本局昵称已更新" : "昵称已保存，成绩更新失败，请重试";
+    if (uploaded) loadLeaderboard(rankPeriod, true);
+  });
+
+  document.getElementById("u50t-play-again").addEventListener("click", () => {
+    result = null;
+    rankDialog.close();
+    unlockAudio();
+    playSound("tap");
+    if (app.scene === gameSc) go.restart();
+    else go.game();
+  });
+  rankDialog.addEventListener("close", () => {
+    if (rankDialog.open) return;
+    rankRequest?.abort();
+    if (result) {
+      result = null;
+      go.menu();
+    }
+  });
 
   const settingsDialog = document.getElementById("u50t-settings");
   const soundToggle = document.getElementById("u50t-sound");
@@ -1137,60 +1264,6 @@
   });
   document.getElementById("u50t-switch-classic").addEventListener("click", () => {
     localStorage.setItem(uiPreference, "classic");
-  });
-
-  const playerName = document.getElementById("u50t-player-name");
-  const scoreSubmit = document.getElementById("u50t-score-submit");
-  const scoreStatus = document.getElementById("u50t-score-status");
-  let result = null;
-  function openDialog({ title, score, isRecord, onClose }) {
-    const heading = document.getElementById("u50t-dlg-title");
-    heading.textContent = title;
-    heading.classList.toggle("u50t-record", isRecord);
-    document.getElementById("u50t-dlg-score").textContent = score;
-    result = { time: game.time, onClose };
-    playerName.value = localStorage.getItem("1to50.name") || "";
-    scoreStatus.textContent = "";
-    scoreSubmit.disabled = false;
-    dialog.showModal();
-  }
-  dialog.addEventListener("close", () => {
-    const closed = result;
-    result = null;
-    closed?.onClose();
-  });
-  playerName.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.isComposing) return;
-    event.preventDefault();
-    scoreSubmit.click();
-  });
-  scoreSubmit.addEventListener("click", async () => {
-    const current = result;
-    if (!current || scoreSubmit.disabled) return;
-    scoreSubmit.disabled = true;
-    scoreStatus.textContent = "提交中…";
-    try {
-      let clientId = localStorage.getItem("1to50.clientId");
-      if (!clientId) {
-        clientId = window.crypto.randomUUID();
-        localStorage.setItem("1to50.clientId", clientId);
-      }
-      const name = playerName.value.trim() || "匿名玩家";
-      localStorage.setItem("1to50.name", name);
-      const response = await fetch("/api/score", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId, playerName: name, timeSeconds: current.time })
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error("Score submission failed");
-      if (result === current) scoreStatus.textContent = "世界排名 #" + data.rank;
-    } catch {
-      if (result === current) {
-        scoreStatus.textContent = "提交失败，请重试";
-        scoreSubmit.disabled = false;
-      }
-    }
   });
 
   function boot() {

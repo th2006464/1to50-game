@@ -21,21 +21,6 @@
       </nav>
     </main>
 
-    <dialog class="u50t-dialog" id="u50t-dialog" aria-labelledby="u50t-dlg-title">
-      <form method="dialog" id="u50t-form">
-        <h2 class="u50t-dialog-title" id="u50t-dlg-title">游戏结束</h2>
-        <p class="u50t-dialog-score" id="u50t-dlg-score"></p>
-        <div id="u50t-score-entry">
-          <label for="u50t-player-name">上榜昵称</label>
-          <input id="u50t-player-name" type="text" maxlength="16" autocomplete="nickname">
-          <button type="button" id="u50t-score-submit">提交成绩</button>
-          <p id="u50t-score-status" role="status"></p>
-        </div>
-        <div class="u50t-dialog-actions">
-          <button type="submit" value="ok" id="u50t-dlg-ok" autofocus>返回首页</button>
-        </div>
-      </form>
-    </dialog>
     <dialog class="u50t-dialog u50t-settings" id="u50t-settings" aria-labelledby="u50t-settings-title">
       <form method="dialog">
         <h2 class="u50t-dialog-title" id="u50t-settings-title">设置</h2>
@@ -53,13 +38,32 @@
         <h2 id="u50t-rank-title">排行榜</h2>
         <form method="dialog"><button type="submit" autofocus>返回</button></form>
       </header>
+      <div id="u50t-result" class="u50t-result" hidden>
+        <strong id="u50t-result-title"></strong>
+        <span id="u50t-result-time"></span>
+        <p id="u50t-score-status" role="status"></p>
+      </div>
       <div class="u50t-rank-filters" aria-label="排行榜时段">
         <button type="button" data-period="all" aria-pressed="true">全部</button>
         <button type="button" data-period="today" aria-pressed="false">今天</button>
       </div>
       <p id="u50t-rank-today" hidden></p>
       <p id="u50t-rank-status" role="status" hidden></p>
-      <ol id="u50t-rank-list" tabindex="0" aria-label="成绩列表"></ol>
+      <div class="u50t-rank-scroll">
+        <ol id="u50t-rank-list" tabindex="0" aria-label="成绩列表"></ol>
+        <footer class="u50t-rank-bottom">
+          <button type="button" id="u50t-edit-name" aria-controls="u50t-name-form" aria-expanded="false">修改昵称</button>
+          <button type="button" id="u50t-play-again">再来一局</button>
+        </footer>
+        <form id="u50t-name-form" hidden>
+          <label for="u50t-player-name">上榜昵称</label>
+          <div>
+            <input id="u50t-player-name" type="text" maxlength="16" autocomplete="nickname">
+            <button type="submit" id="u50t-save-name">保存昵称</button>
+          </div>
+          <p id="u50t-name-status" role="status"></p>
+        </form>
+      </div>
     </dialog>
   </div>
 </body>

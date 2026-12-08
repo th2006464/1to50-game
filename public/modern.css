@@ -114,13 +114,16 @@ html, body {
 .u50t-rank-filters { display: flex; gap: 8px; }
 .u50t-rank-filters button { flex: 1; }
 #u50t-rank-status { margin: 0; color: #adc4c9; }
-#u50t-rank-list {
+.u50t-rank-scroll {
+  flex: 1;
   min-height: 0;
-  margin: 0;
-  padding: 0 4px 0 28px;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
+}
+#u50t-rank-list {
+  margin: 0;
+  padding: 0 4px 0 28px;
   font-variant-numeric: tabular-nums;
 }
 #u50t-rank-list li { padding: 9px 0 9px 4px; border-bottom: 1px solid #2e4852; }
@@ -172,8 +175,9 @@ html, body {
 }
 .u50t-settings-interface { justify-content: space-between; }
 .u50t-settings-interface a, .set-row a { color: #6de2ff; }
-#u50t-score-entry { display: grid; gap: 8px; }
-#u50t-score-entry input, #u50t-score-entry button {
+#u50t-player-name {
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
   box-sizing: border-box;
   padding: 6px 10px;
@@ -183,7 +187,19 @@ html, body {
   color: inherit;
   font: inherit;
 }
-#u50t-score-status { margin: 0; font-size: 14px; }
+.u50t-rank-bottom, #u50t-name-form > div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.u50t-rank-bottom { margin: 12px 0 4px; }
+#u50t-play-again { background: #b9f4e3; color: #122b2a; }
+#u50t-name-form { padding: 10px 0 4px; }
+#u50t-name-form label { display: block; margin-bottom: 4px; }
+#u50t-name-status, #u50t-score-status { margin: 4px 0 0; font-size: 14px; }
+.u50t-result { padding: 8px 10px; background: #1a333a; border-radius: 8px; }
+.u50t-result > span { margin-left: 8px; font-variant-numeric: tabular-nums; }
+.u50t-rank-own { color: #b9f4e3; }
 
 .u50t-record { color: #ffd679; }
 #u50t-rank-today {
@@ -191,4 +207,8 @@ html, body {
   color: #b9f4e3;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
+}
+@media (max-height: 480px) {
+  .u50t-rank[open] { gap: 6px; padding: 8px 12px; }
+  .u50t-result { padding: 4px 8px; }
 }

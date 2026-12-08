@@ -39,3 +39,37 @@ test('leaderboard reports all Beijing-today scores even when the list is limited
     db.close();
   }
 });
+
+test('resubmitting a round updates its nickname without changing the record or count', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(schema);
+    db.exec(await readFile(new URL('../migrations/0003_score_round_id.sql', import.meta.url), 'utf8'));
+    const env = { DB: { prepare: sql => ({
+      bind: (...args) => ({ first: async () => db.prepare(sql).get(...args) })
+    }) } };
+    async function submit(fields) {
+      const request = new Request('https://example.com/api/score', {
+        method: 'POST',
+        body: JSON.stringify({ clientId: 'client-first', timeSeconds: 22.1, roundId: 'round-first', ...fields }),
+      });
+      const response = await worker.fetch(request, env);
+      assert.equal(response.status, 200);
+      return response.json();
+    }
+
+    const first = await submit({ playerName: '匿名玩家' });
+    const renamed = await submit({ playerName: '新昵称', timeSeconds: 1 });
+    assert.equal(renamed.recordId, first.recordId);
+    assert.deepEqual(db.prepare('SELECT player_name, time_seconds FROM one_to_fifty_scores').all().map(row => ({ ...row })),
+      [{ player_name: '新昵称', time_seconds: 22.1 }]);
+
+    await submit({ clientId: 'client-other', playerName: '其他玩家' });
+    await submit({ roundId: null });
+    await submit({ roundId: null });
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM one_to_fifty_scores').get().count, 4);
+    assert.equal(db.prepare('SELECT player_name FROM one_to_fifty_scores WHERE id = ?').get(first.recordId).player_name, '新昵称');
+  } finally {
+    db.close();
+  }
+});
