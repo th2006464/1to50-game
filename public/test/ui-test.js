@@ -50,19 +50,37 @@
   let S = 1;                       // 设备像素 / 逻辑像素
   let rasters = new Map();
 
+  const viewport = { x: 0, y: 0, extraHeight: 0 };
+
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const rect = wrap.getBoundingClientRect();
-    const k = Math.min(rect.width / W, rect.height / H) * dpr;
-    const next = k >= 1 ? Math.floor(k * 2) / 2 : Math.max(0.25, k);   // 半像素步进, 逻辑坐标尽量落在整点上
-    canvas.style.width = (Math.round(W * next) / dpr) + "px";
-    canvas.style.height = (Math.round(H * next) / dpr) + "px";
-    if (next === S && canvas.width === Math.round(W * S)) return;
-    S = next;
-    canvas.width = Math.max(1, Math.round(W * S));
-    canvas.height = Math.max(1, Math.round(H * S));
-    rasters = new Map();
+    const { width, height } = wrap.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
+    const style = getComputedStyle(wrap);
+    const top = parseFloat(style.paddingTop);
+    const left = parseFloat(style.paddingLeft);
+    const safeWidth = Math.max(1, width - left - parseFloat(style.paddingRight));
+    const safeHeight = Math.max(1, height - top - parseFloat(style.paddingBottom));
+    const scale = Math.min(safeWidth / W, safeHeight / H);
+    const next = scale * dpr;
+    const pixelWidth = Math.max(1, Math.round(width * dpr));
+    const pixelHeight = Math.max(1, Math.round(height * dpr));
+
+    viewport.x = (left + (safeWidth - W * scale) / 2) * pixelWidth / width;
+    viewport.y = top * pixelHeight / height;
+    viewport.extraHeight = Math.max(0, safeHeight / scale - H);
+    if (next !== S) {
+      S = next;
+      rasters = new Map();
+    }
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    gameSc?.layout(viewport.extraHeight);
     app.dirty = true;
+  }
+
+  function sceneTop(scene) {
+    return viewport.y + (scene === menuSc ? viewport.extraHeight * S / 2 : 0);
   }
 
   function mkCanvas(w, h) {
@@ -250,11 +268,16 @@
     n.setTile = (i) => { n.tile = i; };
     return n;
   }
-  function rect(x, y, w, h, color) {
-    const n = new Node(w, h, (g) => { g.fillStyle = color; g.fillRect(0, 0, w, h); });
-    n.setPosition(x, y);
-    return n;
+  function screenShade() {
+    return new Node(0, 0, (g) => {
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = "#000000";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.restore();
+    });
   }
+
   // ChangeableText 的替身(原版用默认粗体 14px 白字, 左上角对齐)
   function textNode(x, y, getText) {
     const n = new Node(150, 16, (g) => {
@@ -270,8 +293,8 @@
   }
 
   // ================================================================ 绘制函数(全部程序化重绘)
-  // 背景: 底色渐变 + 6px 棋盘格颗粒 + 右侧透镜状亮区 + 顶栏; game=true 时顶栏是整宽 LED 面板
-  function paintBackground(g, env, game) {
+  // 背景独立填满画布，前景按钮和棋盘按安全区域等比布局。
+  function paintBackground(g) {
     const base = g.createLinearGradient(0, 0, 0, H * 0.6);
     base.addColorStop(0, "#081421");
     base.addColorStop(1, "#102431");
@@ -295,16 +318,9 @@
     rg.addColorStop(1, "rgba(70,210,200,0)");
     g.fillStyle = rg;
     g.fillRect(20, 52, 290, 160);
-    if (!game) {
-      const sg = g.createLinearGradient(0, 0, 0, 52);
-      sg.addColorStop(0, "#102429");
-      sg.addColorStop(1, "#1A3B3C");
-      g.fillStyle = sg;
-      g.fillRect(0, 0, W, 52);
-      g.fillStyle = "rgba(200,245,245,0.35)";
-      g.fillRect(0, 51, W, 1);
-      return;
-    }
+  }
+
+  function paintGameHeader(g, env) {
     g.fillStyle = "#070D0F";
     g.fillRect(0, 0, W, 52);
     g.fillStyle = "#4C4C4C";
@@ -600,7 +616,7 @@
   }
   // 最上层的整屏黑块: ChangeScene 用它做 0.5s 淡入 / 0.5s 淡出
   function finishScene(sc) {
-    sc.black = rect(0, 0, W, H, "#000000");
+    sc.black = screenShade();
     sc.black.visible = false;
     sc.root.add(sc.black);
   }
@@ -729,7 +745,6 @@
   function buildMenu() {
     const sc = newScene("menu");
     const base = sc.layer(), top = sc.layer();
-    base.add(sprite(0, 0, W, H, "bg-menu", (g, env) => paintBackground(g, env, false)));
     const mk = (key, x, y, w, h, text, style, onTap) => {
       const hi = LABEL.pressed;
       return button(base, sc, key, x, y, w, h, [
@@ -779,10 +794,10 @@
   function buildGame() {
     const sc = newScene("game");
     const L0 = sc.layer(), L1 = sc.layer(), L2 = sc.layer();
-    L0.add(sprite(0, 0, W, H, "bg-game", (g, env) => paintBackground(g, env, true)));
+    L0.add(sprite(0, 0, W, 52, "game-header", paintGameHeader));
     L0.add(sprite(5, 66, 40, 24, "lbl-next", (g, env) => paintSmallLabel(g, env, 40, 24, "Next", 24), 6));
     L0.add(sprite(234, 66, 80, 24, "lbl-time", (g, env) => paintSmallLabel(g, env, 80, 24, "Time Score", 65), 6));
-    const dim = rect(0, 0, W, H, "#000000");
+    const dim = screenShade();
     dim.alpha = 0.5;
     dim.visible = false;
     const ready = [
@@ -800,8 +815,13 @@
     const boxPanel = sprite(52, 185, 216, 129, "starbox", paintStarPanel, 8);
     boxNode.add(boxPanel);
     const boxStar = makeStars(boxNode, 102, 265, "center", 160, 250);
+    const board = L0.add(new Node(0, 0, null));
     const cells = [];
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(makeCell(L0, 38 + 61 * c, 180 + 61 * r));
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(makeCell(board, 38 + 61 * c, 180 + 61 * r));
+    sc.layout = (extraHeight) => {
+      board.setPosition(0, extraHeight * 0.55);
+      L2.setPosition(0, extraHeight * 0.55);
+    };
     const timer = makeTimer(L0, 184, 94);
     const targetDisplay = L0.add(new Node(66, 42, (g) => {
       g.fillStyle = "#baf6e8";
@@ -910,10 +930,11 @@
     };
     // onSceneTouchEvent(ACTION_DOWN)
     sc.onDown = (x, y) => {
+      const boardY = y - board.y;
       if (G.starShown) { if (G.msgBox) gameOverMessageBox(); return; }
       if (!G.playing) return;
       for (const cell of cells) {
-        if (cell.block || x < cell.x0 || x > cell.x0 + 60 || y < cell.y0 || y > cell.y0 + 60) continue;
+        if (cell.block || x < cell.x0 || x > cell.x0 + 60 || boardY < cell.y0 || boardY > cell.y0 + 60) continue;
         if (G.next === cell.answer) answerCell(cell);
         else cell.miss();
         return;
@@ -1001,19 +1022,20 @@
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!app.scene) return;
-    ctx.setTransform(S, 0, 0, S, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(raster("screen-bg", W, H, 0, paintBackground), 0, 0, canvas.width, canvas.height);
+    ctx.setTransform(S, 0, 0, S, viewport.x, sceneTop(app.scene));
     app.scene.root.draw(ctx);
     app.dirty = false;
   }
   // ================================================================ 输入
   function toStage(e) {
     const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+    const x = (e.clientX - r.left) * canvas.width / r.width;
+    const y = (e.clientY - r.top) * canvas.height / r.height;
+    return { x: (x - viewport.x) / S, y: (y - sceneTop(app.scene)) / S };
   }
   let pressed = null;
   canvas.addEventListener("pointerdown", (e) => {
@@ -1119,9 +1141,9 @@
   });
 
   function boot() {
-    resize();
     menuSc = buildMenu();
     gameSc = buildGame();
+    resize();
     app.scene = menuSc;
     menuSc.black.visible = false;
     menuSc.enterFinish();
