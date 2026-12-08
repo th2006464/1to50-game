@@ -1,0 +1,150 @@
+/* 1to50 UI 复刻测试页:所有选择器限定在 .u50t 命名空间内,不影响站内其它页面。
+ * 画面本体由 ui-test.js 画在 320×480 的逻辑画布上,这里只负责页面外壳和系统对话框的替身。 */
+.u50t {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #05080b;
+  color: #c8d6d8;
+  font: 14px/1.4 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+}
+
+.u50t-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  background: #0b1419;
+  border-bottom: 1px solid #1c2c34;
+}
+
+.u50t-bar strong { font-size: 14px; color: #e0e3e8; }
+
+.u50t-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.u50t-bar button {
+  appearance: none;
+  border: 1px solid #2c4a58;
+  border-radius: 6px;
+  background: #102431;
+  color: #c8d6d8;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.u50t-bar button:hover,
+.u50t-bar button:focus-visible {
+  border-color: #6de2ff;
+  color: #e6f8ff;
+  outline: none;
+}
+
+.u50t-bar button[aria-pressed="true"] { border-color: #6de2ff; color: #e6f8ff; background: #143644; }
+
+.u50t-status {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #7fa3ad;
+  font-variant-numeric: tabular-nums;
+}
+
+.u50t-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.u50t-stage canvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  background: #081421;
+  box-shadow: 0 0 0 1px #1c2c34, 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+
+.u50t-foot {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #5f7f89;
+  background: #0b1419;
+  border-top: 1px solid #1c2c34;
+}
+
+/* ---- 系统对话框替身(深色,接近旧版 Android 的 AlertDialog 观感) ---- */
+.u50t-dialog {
+  width: min(280px, 80vw);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #1f2225;
+  color: #f3f3f3;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
+}
+
+.u50t-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+
+.u50t-dialog form { padding: 16px 16px 8px; }
+
+.u50t-dialog-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 500;
+  color: #6de2ff;
+}
+
+.u50t-dialog-score { margin: 0 0 12px; font-size: 28px; font-weight: 600; }
+
+.u50t-dialog-msg { margin: 0 0 12px; font-size: 14px; }
+
+.u50t-dialog-field { display: block; margin-bottom: 4px; }
+
+.u50t-dialog-field input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #555c61;
+  border-radius: 3px;
+  background: #121416;
+  color: #f3f3f3;
+  font: inherit;
+}
+
+.u50t-dialog-field input:focus { border-color: #6de2ff; outline: none; }
+
+.u50t-dialog-actions { display: flex; justify-content: flex-end; padding: 8px 0 4px; }
+
+.u50t-dialog-actions button {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 8px 12px;
+  color: #6de2ff;
+  font: inherit;
+  font-weight: 600;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.u50t-dialog-actions button:hover,
+.u50t-dialog-actions button:focus-visible { background: rgba(109, 226, 255, 0.12); outline: none; }
+
+.u50t-dialog[hidden],
+.u50t-dialog-field[hidden] { display: none; }
+
+.u50t-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
