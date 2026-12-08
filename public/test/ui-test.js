@@ -47,6 +47,7 @@
   const canvas = document.getElementById("u50t-stage");
   const ctx = canvas.getContext("2d", { alpha: false });
   const wrap = document.getElementById("u50t-wrap");
+  const gameActions = document.getElementById("u50t-game-actions");
   let S = 1;                       // 设备像素 / 逻辑像素
   let rasters = new Map();
 
@@ -69,6 +70,9 @@
     viewport.x = (left + (safeWidth - W * scale) / 2) * pixelWidth / width;
     viewport.y = top * pixelHeight / height;
     viewport.extraHeight = Math.max(0, safeHeight / scale - H);
+    gameActions.style.setProperty("--actions-left", (left + (safeWidth - W * scale) / 2 + 5 * scale) + "px");
+    gameActions.style.setProperty("--actions-right", (width - left - (safeWidth + W * scale) / 2 + 5 * scale) + "px");
+    gameActions.style.setProperty("--actions-top", (top + 58 * scale - 22) + "px");
     if (next !== S) {
       S = next;
       rasters = new Map();
@@ -384,8 +388,6 @@
     "音效：开": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
     "音效：关": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
     "排行榜": { icon: 10, tx: 25, base: 27, size: 21, dx: 2 },
-    "返回": { icon: 11, tx: 24, base: 28, size: 16, dx: 2 },
-    "重新开始": { icon: 11, tx: 24, base: 28, size: 16, dx: 2 }
   };
   const LABEL = {
     normal: { body: "rgba(198,208,209,0.97)", edge: "rgba(232,240,241,0.9)", line: "rgba(156,189,236,0.7)", glow: "#73A5FD", wide: "#6DA1FF", r: 2, a: 0.8, wr: 5, wa: 0.45 },
@@ -885,9 +887,6 @@
     L1.add(dim);
     ready.forEach((s) => L2.add(s));
     L2.add(goSpr); L2.add(over); L2.add(boxNode);
-    const controls = sc.layer();
-    labelButton(controls, sc, "game-back", 5, 36, 88, 44, "返回", () => go.menu());
-    labelButton(controls, sc, "game-restart", 200, 36, 116, 44, "重新开始", () => go.restart());
     finishScene(sc);
 
     const G = game = { time: 0, playing: false, next: 1, used: new Array(50).fill(false), cells, helpTime: 0, helpUsed: false, msgBox: false, starShown: false, phase: "idle" };
@@ -1089,6 +1088,14 @@
     }
   };
 
+  for (const [id, action] of [["u50t-back", go.menu], ["u50t-restart", go.restart]]) {
+    document.getElementById(id).addEventListener("click", () => {
+      unlockAudio();
+      playSound("tap");
+      action();
+    });
+  }
+
   // ================================================================ 渲染
   function hasActive(n) {
     if (!n.visible) return false;
@@ -1100,6 +1107,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     if (!app.scene) return;
+    const showActions = app.scene === gameSc && !app.busy;
+    if (gameActions.hidden === showActions) gameActions.hidden = !showActions;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(raster("screen-bg", W, H, 0, paintBackground), 0, 0, canvas.width, canvas.height);

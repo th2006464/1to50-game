@@ -128,3 +128,37 @@ html, body {
 .u50t-rank-entry > div { min-width: 0; overflow-wrap: anywhere; }
 .u50t-rank-entry time { display: block; color: #adc4c9; font-size: 12px; }
 .u50t-rank-entry strong { white-space: nowrap; }
+
+.u50t-game-actions {
+  position: absolute;
+  inset: var(--actions-top) var(--actions-right) auto var(--actions-left);
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.u50t-game-actions[hidden] { display: none; }
+.u50t-game-actions button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c7eae7;
+  font: 21px/1 system-ui, sans-serif;
+  touch-action: manipulation;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.u50t-game-actions span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #54797e;
+  border-radius: 10px;
+  background: #152c34;
+}
+.u50t-game-actions button:active span { background: #28545a; }
+.u50t-game-actions button:focus-visible { outline: 2px solid #baf6e8; border-radius: 12px; }
