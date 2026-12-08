@@ -16,14 +16,17 @@
   --miss-red: #ff5a5a;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; }
+html, body { overflow: hidden; overscroll-behavior: none; }
 body {
   font-family: "Arial Rounded MT Bold", "Helvetica Neue", "PingFang SC", sans-serif;
   background: var(--bg);
   color: var(--ink);
   display: flex; align-items: center; justify-content: center;
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
-  min-height: 100vh; min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100svh;
 }
 
 #app {
@@ -62,6 +65,7 @@ body {
   grid-template-rows: repeat(5, minmax(0, 1fr));
   gap: 10px;
   aspect-ratio: 1;
+  touch-action: none;
 }
 .tile {
   --cut-corners: polygon(12% 0, 88% 0, 100% 12%, 100% 88%, 88% 100%, 12% 100%, 0 88%, 0 12%);
@@ -268,7 +272,7 @@ body {
   font-size: 19px; font-weight: 900; text-align: center; color: var(--cyan-bright);
 }
 #rank-list {
-  overflow-y: auto; list-style-position: inside;
+  overflow-y: auto; overscroll-behavior: contain; list-style-position: inside;
   display: flex; flex-direction: column; gap: 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -304,10 +308,11 @@ body {
 #go-name-row.show { display: flex; }
 #go-name-input {
   width: 170px; padding: 10px 12px;
-  font-size: 15px; font-weight: 700;
+  font-size: 16px; font-weight: 700;
   border: 3px solid #29505a; border-radius: 12px;
   background: var(--bg-deep); color: var(--ink); outline: none;
 }
+#go-name-input { -webkit-user-select: text; user-select: text; }
 #go-name-input:focus { border-color: var(--cyan-border); }
 #btn-submit-name {
   padding: 10px 16px;
