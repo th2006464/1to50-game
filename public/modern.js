@@ -1057,6 +1057,7 @@
   const resultTime = document.getElementById("u50t-result-time");
   const scoreStatus = document.getElementById("u50t-score-status");
   const editName = document.getElementById("u50t-edit-name");
+  const namePrompt = document.getElementById("u50t-name-prompt");
   const nameForm = document.getElementById("u50t-name-form");
   const playerName = document.getElementById("u50t-player-name");
   const saveName = document.getElementById("u50t-save-name");
@@ -1085,13 +1086,32 @@
       rankStatus.hidden = false;
       rankStatus.textContent = "加载中…";
     }
+    const name = currentNickname();
+    const mine = period === "mine";
+    let personalFetchFailed = false;
     try {
-      const query = period === "today" ? "?period=today" : "";
-      const response = await fetch("/api/leaderboard" + query, { signal: request.signal });
-      if (!response.ok) throw new Error("Leaderboard unavailable");
-      const data = await response.json();
+      let data = { entries: [] };
+      if (!mine || name) {
+        const suffix = period === "today" ? "?period=today" : "";
+        const url = mine ? "/api/scores/by-name?name=" + encodeURIComponent(name) : "/api/leaderboard" + suffix;
+        try {
+          const response = await fetch(url, { signal: request.signal });
+          if (!response.ok) throw new Error("Scores unavailable");
+          data = await response.json();
+          if (!data.ok || !Array.isArray(data.entries)) throw new Error("Invalid scores");
+        } catch (error) {
+          if (!mine) throw error;
+          data = { entries: [] };
+          personalFetchFailed = true;
+        }
+      }
       if (request.signal.aborted) return;
-      if (!data.ok || !Array.isArray(data.entries)) throw new Error("Invalid leaderboard");
+      if (mine) {
+        const remoteIds = new Set(data.entries.map((entry) => entry.recordId));
+        const local = readHistory().filter((entry) => !remoteIds.has(entry.recordId));
+        data.entries = [...data.entries, ...local]
+          .sort((a, b) => comparableDate(b.recordedAt) - comparableDate(a.recordedAt));
+      }
       const scrollTop = rankScroll.scrollTop;
       rankList.replaceChildren();
       if (data.today) {
@@ -1100,8 +1120,13 @@
         rankToday.textContent = `今日已上榜 ${data.today.rounds} 局 · 累计 ${duration}`;
         rankToday.hidden = false;
       }
-      rankStatus.hidden = data.entries.length > 0;
-      rankStatus.textContent = period === "today" ? "今天暂无成绩" : "暂无成绩";
+      rankToday.hidden = !data.today;
+      rankStatus.hidden = !mine && data.entries.length > 0;
+      rankStatus.textContent = mine
+        ? (!name ? "输入昵称即可查询历史成绩" : personalFetchFailed ? "暂时无法查询，显示本机记录" : "按昵称匹配「" + name + "」的成绩，并显示本机记录")
+        : period === "today" ? "今天暂无成绩" : "暂无成绩";
+      if (mine && name && !data.entries.length && !personalFetchFailed) rankStatus.textContent = "该昵称暂无成绩";
+      if (mine && !name) showNamePrompt();
       for (const entry of data.entries) {
         const row = document.createElement("li");
         if (result?.recordId === entry.recordId) row.classList.add("u50t-rank-own");
@@ -1112,8 +1137,8 @@
         body.className = "u50t-rank-entry";
         const name = document.createElement("span");
         name.textContent = entry.playerName;
-        const raw = String(entry.recordedAt ?? "");
-        const parsed = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(" ", "T") + "Z" : raw);
+        if (entry.localOnly) name.textContent += " · 未上传";
+        const parsed = comparableDate(entry.recordedAt);
         if (Number.isFinite(parsed.valueOf())) {
           date.dateTime = parsed.toISOString();
           date.textContent = dateFormat.format(parsed);
@@ -1137,7 +1162,40 @@
     button.addEventListener("click", () => loadLeaderboard(button.dataset.period));
   }
   function currentNickname() {
-    return localStorage.getItem("1to50.name")?.trim() || "匿名玩家";
+    return localStorage.getItem("1to50.name")?.trim() || "";
+  }
+
+  function comparableDate(value) {
+    const raw = String(value ?? "");
+    return new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? raw.replace(" ", "T") + "Z" : raw);
+  }
+
+  function readHistory() {
+    try {
+      const history = JSON.parse(localStorage.getItem("1to50.history") || "[]");
+      return Array.isArray(history) ? history : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberRound(round, name) {
+    const history = readHistory().filter((entry) => entry.roundId !== round.roundId);
+    history.unshift({
+      roundId: round.roundId, recordId: round.recordId, playerName: name || "本机成绩",
+      timeSeconds: round.time, recordedAt: round.recordedAt, localOnly: round.recordId == null,
+    });
+    localStorage.setItem("1to50.history", JSON.stringify(history.slice(0, 200)));
+  }
+
+  function showNamePrompt() {
+    if (nameForm.parentElement !== namePrompt) namePrompt.append(nameForm);
+    if (nameForm.hidden) {
+      playerName.value = "";
+      nameStatus.textContent = "";
+      nameForm.hidden = false;
+    }
+    editName.setAttribute("aria-expanded", "true");
   }
 
   async function uploadRound(round, name) {
@@ -1161,6 +1219,7 @@
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error("Score submission failed");
       round.recordId = data.recordId;
+      rememberRound(round, name);
       if (result === round) scoreStatus.textContent = `${name} · 世界排名 #${data.rank}`;
       return true;
     } catch {
@@ -1178,6 +1237,8 @@
     rankPeriod = "all";
     resultPanel.hidden = !round;
     if (round) {
+      round.recordedAt = new Date().toISOString();
+      rememberRound(round, currentNickname());
       resultTitle.textContent = round.title;
       resultTitle.classList.toggle("u50t-record", round.isRecord);
       resultTime.textContent = round.time.toFixed(2) + " s";
@@ -1189,14 +1250,19 @@
     rankToday.hidden = true;
     rankList.replaceChildren();
     rankScroll.scrollTop = 0;
+    rankScroll.append(nameForm);
     nameForm.hidden = true;
     editName.setAttribute("aria-expanded", "false");
     saveName.disabled = false;
     for (const button of rankFilters) button.setAttribute("aria-pressed", String(button.dataset.period === "all"));
     rankDialog.showModal();
     loadLeaderboard(rankPeriod);
-    if (round) {
-      uploadRound(round, currentNickname()).then((uploaded) => {
+    const name = currentNickname();
+    if (round && !name) {
+      scoreStatus.textContent = "填写昵称后上榜，本局已保存到我的成绩";
+      showNamePrompt();
+    } else if (round) {
+      uploadRound(round, name).then((uploaded) => {
         if (uploaded && result === round && rankDialog.open) loadLeaderboard(rankPeriod, true);
       });
     }
@@ -1217,17 +1283,34 @@
     event.preventDefault();
     const round = result;
     if (round?.uploading) return;
-    const name = playerName.value.trim().slice(0, 16) || "匿名玩家";
+    const name = playerName.value.trim().slice(0, 16);
+    if (!name) {
+      nameStatus.textContent = "请输入昵称";
+      return;
+    }
+    const wasPrompt = nameForm.parentElement === namePrompt;
     localStorage.setItem("1to50.name", name);
     if (!round) {
-      nameStatus.textContent = "已保存，下一局将使用「" + name + "」";
+      if (wasPrompt) {
+        rankScroll.append(nameForm);
+        nameForm.hidden = true;
+        editName.setAttribute("aria-expanded", "false");
+      } else nameStatus.textContent = "昵称已保存";
+      if (rankPeriod === "mine") loadLeaderboard("mine", !wasPrompt);
       return;
     }
     nameStatus.textContent = "更新本局成绩…";
     const uploaded = await uploadRound(round, name);
     if (result !== round) return;
     nameStatus.textContent = uploaded ? "本局昵称已更新" : "昵称已保存，成绩更新失败，请重试";
-    if (uploaded) loadLeaderboard(rankPeriod, true);
+    if (uploaded) {
+      if (wasPrompt) {
+        rankScroll.append(nameForm);
+        nameForm.hidden = true;
+        editName.setAttribute("aria-expanded", "false");
+      }
+      loadLeaderboard(rankPeriod, !wasPrompt);
+    }
   });
 
   document.getElementById("u50t-play-again").addEventListener("click", () => {

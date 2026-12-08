@@ -212,3 +212,6 @@ html, body {
   .u50t-rank[open] { gap: 6px; padding: 8px 12px; }
   .u50t-result { padding: 4px 8px; }
 }
+
+#u50t-name-prompt:empty { display: none; }
+#u50t-name-prompt #u50t-name-form:not([hidden]) { padding: 0; }

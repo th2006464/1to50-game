@@ -43,6 +43,19 @@ export default {
         return json({ ok: true, entries, today });
       }
 
+      if (url.pathname === '/api/scores/by-name' && request.method === 'GET') {
+        const name = url.searchParams.get('name')?.trim();
+        if (!name || name.length > 16) return json({ ok: false, error: 'invalid name' }, { status: 400 });
+        const { results: entries } = await env.DB.prepare(`
+          SELECT id AS recordId, player_name AS playerName, time_seconds AS timeSeconds, recorded_at AS recordedAt
+          FROM one_to_fifty_scores
+          WHERE player_name = ?
+          ORDER BY recorded_at DESC, id DESC
+          LIMIT 100
+        `).bind(name).all();
+        return json({ ok: true, entries });
+      }
+
       // 提交成绩,返回当前世界排名
       if (url.pathname === '/api/score' && request.method === 'POST') {
         const body = await request.json().catch(() => null);

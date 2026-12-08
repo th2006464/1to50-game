@@ -73,3 +73,24 @@ test('resubmitting a round updates its nickname without changing the record or c
     db.close();
   }
 });
+
+test('personal history matches exact nickname independently of the top 50', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(schema);
+    const insert = db.prepare('INSERT INTO one_to_fifty_scores (client_id, player_name, time_seconds) VALUES (?, ?, ?)');
+    for (let i = 0; i < 51; i++) insert.run('other-client', '响', 10);
+    insert.run('one-client', '响亮', 100);
+    insert.run('another-client', '响亮', 110);
+    const env = { DB: { prepare: sql => ({
+      bind: (...args) => ({ all: async () => ({ results: db.prepare(sql).all(...args) }) })
+    }) } };
+    const response = await worker.fetch(new Request('https://example.com/api/scores/by-name?name=' + encodeURIComponent('响亮')), env);
+    const { entries } = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(entries.map(row => row.timeSeconds), [110, 100]);
+    assert(entries.every(row => !('client_id' in row)));
+  } finally {
+    db.close();
+  }
+});
